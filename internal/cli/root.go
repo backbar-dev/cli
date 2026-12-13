@@ -45,6 +45,7 @@ var specs = []spec{
 	{path: "check", schemaVersion: 1, result: CheckResult{}, runsScripts: true, writes: "only what the repository's own checks write (an app's check-generated regenerates files)"},
 	{path: "status", schemaVersion: 1, result: StatusResult{}, readsRemote: true, writes: "nothing"},
 	{path: "deploy wait", schemaVersion: 1, result: WaitResult{}, readsRemote: true, writes: "nothing"},
+	{path: "repo protect", schemaVersion: 1, result: RepoProtectResult{}, readsRemote: true, writes: "the Git host's repository settings and its \"Backbar main\" ruleset (nothing with --dry-run)"},
 	{path: "schema commands", schemaVersion: 1, result: Catalogue{}, writes: "nothing"},
 	{path: "schema output", schemaVersion: 1, result: OutputSchema{}, writes: "nothing"},
 	{path: "version", schemaVersion: 1, result: VersionResult{}, writes: "nothing"},
@@ -122,7 +123,7 @@ func NewRoot(out, errw io.Writer) (*cobra.Command, *app) {
 	})
 	root.CompletionOptions.DisableDefaultCmd = true
 
-	root.AddCommand(guideCmd(a), contextCmd(a), doctorCmd(a), initCmd(a), checkCmd(a), statusCmd(a), deployCmd(a), schemaCmd(a, root), versionCmd(a))
+	root.AddCommand(guideCmd(a), contextCmd(a), doctorCmd(a), initCmd(a), checkCmd(a), statusCmd(a), deployCmd(a), repoCmd(a), schemaCmd(a, root), versionCmd(a))
 	return root, a
 }
 

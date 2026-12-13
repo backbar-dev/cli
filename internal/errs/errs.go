@@ -38,6 +38,7 @@ const (
 	DeployHeld          Code = "DEPLOY_HELD"
 	CommitNotPushed     Code = "COMMIT_NOT_PUSHED"
 	ReleaseUnverifiable Code = "RELEASE_UNVERIFIABLE"
+	HostRefused         Code = "HOST_REFUSED"
 	Internal            Code = "INTERNAL"
 )
 
@@ -81,6 +82,7 @@ var catalogue = map[Code]Spec{
 	DeployHeld:          {DeployHeld, ExitPending, false, false, true, "The server holds this commit after a rollback; only an administrator can release the hold."},
 	CommitNotPushed:     {CommitNotPushed, ExitPending, false, false, true, "The intended commit is not on the deploy branch; a release is pushed and signed by a person."},
 	ReleaseUnverifiable: {ReleaseUnverifiable, ExitUsage, false, true, false, "Nothing backbar can read names the serving release (no X-Release header and no server repo)."},
+	HostRefused:         {HostRefused, ExitFinding, false, false, true, "The Git host refused to read or change the repository, usually because the account does not administer it; a person with that right runs the command."},
 	Internal:            {Internal, ExitInternal, false, false, false, "backbar failed unexpectedly."},
 }
 
