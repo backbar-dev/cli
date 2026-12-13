@@ -54,7 +54,7 @@ func TestRepoProtectAppliesTheRulesToABareRepository(t *testing.T) {
 		"GET repos/acme/app/rulesets?per_page=100": `[]`,
 	}}
 	withHost(t, f)
-	res, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", []string{"ci / checks", "ci / container", "ci / checks"}, false)
+	res, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", []string{"ci / checks", "ci / container", "ci / checks"}, false, false)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -97,7 +97,7 @@ func TestRepoProtectChangesNothingWhenTheRulesHold(t *testing.T) {
 	}}
 	withHost(t, f)
 	// Without --check, the checks already required are kept.
-	res, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", nil, false)
+	res, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", nil, false, false)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -120,7 +120,7 @@ func TestRepoProtectRepairsAWeakenedRuleset(t *testing.T) {
 		"GET repos/acme/app/rulesets/9":            string(body),
 	}}
 	withHost(t, f)
-	if _, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", nil, false); e != nil {
+	if _, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", nil, false, false); e != nil {
 		t.Fatal(e)
 	}
 	if len(f.writes) != 1 || !strings.HasPrefix(f.writes[0], "PUT repos/acme/app/rulesets/9 ") ||
@@ -137,7 +137,7 @@ func TestRepoProtectAsksForChecksAndSuggestsThem(t *testing.T) {
 		"GET repos/acme/app/commits/abc/check-runs?per_page=100": `{"check_runs": [{"name": "ci / checks", "conclusion": "success"}, {"name": "ci / publish", "conclusion": "skipped"}]}`,
 	}}
 	withHost(t, f)
-	_, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", nil, false)
+	_, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", nil, false, false)
 	if e == nil || e.Code != errs.Usage || !strings.Contains(e.Remediation, "ci / checks") || strings.Contains(e.Remediation, "ci / publish") {
 		t.Fatalf("got %+v", e)
 	}
@@ -152,7 +152,7 @@ func TestRepoProtectDryRunWritesNothing(t *testing.T) {
 		"GET repos/acme/app/rulesets?per_page=100": `[]`,
 	}}
 	withHost(t, f)
-	res, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", []string{"ci / checks"}, true)
+	res, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", []string{"ci / checks"}, false, true)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -167,7 +167,7 @@ func TestRepoProtectReportsARefusalForAPerson(t *testing.T) {
 		"GET repos/acme/app/rulesets?per_page=100": `[]`,
 	}}
 	withHost(t, f)
-	_, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", []string{"ci / checks"}, false)
+	_, e := runRepoProtect(context.Background(), t.TempDir(), "acme/app", []string{"ci / checks"}, false, false)
 	if e == nil || e.Code != errs.HostRefused || !e.HumanApprovalRequired || e.Retryable {
 		t.Fatalf("got %+v", e)
 	}
@@ -197,5 +197,24 @@ func TestRepoNameComesFromTheFlagOrTheOrigin(t *testing.T) {
 	run(t, dir, "git", "remote", "add", "origin", "https://gitlab.example/acme/app.git")
 	if _, e := resolveRepoName(ctx, dir, ""); e == nil || e.Code != errs.Usage {
 		t.Errorf("a non-GitHub origin was accepted: %+v", e)
+	}
+}
+
+func TestRepoProtectWithNoChecksForAProseRepository(t *testing.T) {
+	f := &fakeHost{responses: map[string]string{
+		"GET repos/acme/notes":                       unprotected,
+		"GET repos/acme/notes/rulesets?per_page=100": `[]`,
+	}}
+	withHost(t, f)
+	res, e := runRepoProtect(context.Background(), t.TempDir(), "acme/notes", nil, true, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(res.RequiredChecks) != 0 || len(f.writes) != 2 {
+		t.Fatalf("checks %v, writes %v", res.RequiredChecks, f.writes)
+	}
+	post := f.writes[1]
+	if strings.Contains(post, "required_status_checks") || !strings.Contains(post, `{"type":"non_fast_forward"}`) || !strings.Contains(post, `"allowed_merge_methods":["squash"]`) {
+		t.Errorf("ruleset %s", post)
 	}
 }
