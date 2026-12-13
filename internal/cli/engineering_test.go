@@ -67,3 +67,11 @@ func TestGuideSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestEngineeringBranchOwnership(t *testing.T) {
+	for _, text := range []string{"required pre-push checks", "open a draft PR", "another ready item"} {
+		if !strings.Contains(guides["engineering"], text) {
+			t.Errorf("engineering guide missing %q", text)
+		}
+	}
+}

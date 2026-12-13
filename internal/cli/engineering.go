@@ -30,6 +30,9 @@ var componentTopics = map[string]string{
 const sharedLoop = `Start with the user action and a way to observe success. Check the local
 README and AGENTS.md where present. Keep one owner on the existing work item.
 Reproduce the problem, fix it where it belongs and run the affected checks.
+After required pre-push checks, push your eligible development branch
+and open a draft PR. Keep private work private. Request required independent
+review once per change. Work on another ready item during the wait.
 Reuse evidence that still covers the change. Preserve required review.
 
 Record the version and furthest verified result. Distinguish a local fix,
