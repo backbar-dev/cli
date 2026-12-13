@@ -100,7 +100,7 @@ func TestCatalogue(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"guide", "context", "doctor", "init", "check", "status", "deploy wait", "schema commands"} {
+	for _, want := range []string{"guide", "context", "doctor", "init", "check", "status", "deploy wait", "repo protect", "schema commands"} {
 		if !names[want] {
 			t.Errorf("catalogue lacks %s", want)
 		}
@@ -134,7 +134,7 @@ func TestEveryCommandPrintsJSON(t *testing.T) {
 	for _, args := range [][]string{
 		{"guide"}, {"guide", "security"}, {"guide", "nope"}, {"context", "--dir", empty},
 		{"check", "--dir", empty}, {"status", "--dir", empty}, {"init", "--dir", empty},
-		{"deploy", "wait", "--dir", empty, "--timeout", "0"}, {"schema", "output", "status"}, {"version"},
+		{"deploy", "wait", "--dir", empty, "--timeout", "0"}, {"repo", "protect", "--dir", empty}, {"schema", "output", "status"}, {"version"},
 	} {
 		var out, errw bytes.Buffer
 		Main(append(args, "--json"), &out, &errw)
