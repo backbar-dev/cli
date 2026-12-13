@@ -28,15 +28,16 @@ var componentTopics = map[string]string{
 }
 
 const sharedLoop = `Start with the user action and a way to observe success. Check the local
-README and AGENTS.md where present. Keep one owner on the existing work item.
-Reproduce the problem, fix it where it belongs and run the affected checks.
-Reuse evidence that still covers the change. Preserve required review.
+README and AGENTS.md. Keep one owner on the existing item through verified use.
+Use the charter's decision tiers. Routine implementation belongs to the
+agent. Keep required review scoped to the change. Cite the actual rule or
+observed failure when blocked. Prefer removing the decision or using an
+existing feature before adding checks, services or standing instructions.
 
-Record the version and furthest verified result. Distinguish a local fix,
-a release, installation and successful use. For a shared fix, link a real
-consumer result. Take the next eligible task or confirm that a handoff
-started. If blocked, name the missing input, its observer and the restart
-event, then continue independent work.`
+After required pre-push checks, push your eligible branch. Open a ready PR
+when the work can land. Use the configured automatic merge path. Take other
+ready work while waiting. Reuse valid evidence. Distinguish a merge, a
+release, installation and successful use. Check one affected consumer.`
 
 const learn = `
 

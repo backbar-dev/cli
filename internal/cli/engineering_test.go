@@ -67,3 +67,11 @@ func TestGuideSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestEngineeringDecisions(t *testing.T) {
+	for _, rule := range []string{"decision tiers", "removing the decision", "configured automatic merge", "required pre-push checks"} {
+		if !strings.Contains(guides["engineering"], rule) {
+			t.Errorf("missing guidance %q", rule)
+		}
+	}
+}
