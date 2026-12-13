@@ -1,0 +1,190 @@
+{
+  "command": "schema commands",
+  "schema_version": 1,
+  "fields": [
+    {
+      "path": "backbar_version",
+      "type": "string"
+    },
+    {
+      "path": "command",
+      "type": "string"
+    },
+    {
+      "path": "error",
+      "type": "object|null"
+    },
+    {
+      "path": "error.agent_can_remediate",
+      "type": "boolean"
+    },
+    {
+      "path": "error.code",
+      "type": "string"
+    },
+    {
+      "path": "error.exit_code",
+      "type": "integer"
+    },
+    {
+      "path": "error.human_approval_required",
+      "type": "boolean"
+    },
+    {
+      "path": "error.message",
+      "type": "string"
+    },
+    {
+      "path": "error.remediation",
+      "type": "string"
+    },
+    {
+      "path": "error.retryable",
+      "type": "boolean"
+    },
+    {
+      "path": "ok",
+      "type": "boolean"
+    },
+    {
+      "path": "result",
+      "type": "object"
+    },
+    {
+      "path": "result.catalogue_version",
+      "type": "integer"
+    },
+    {
+      "path": "result.commands",
+      "type": "array"
+    },
+    {
+      "path": "result.commands[]",
+      "type": "object"
+    },
+    {
+      "path": "result.commands[].flags",
+      "type": "array"
+    },
+    {
+      "path": "result.commands[].flags[]",
+      "type": "object"
+    },
+    {
+      "path": "result.commands[].flags[].default",
+      "type": "string"
+    },
+    {
+      "path": "result.commands[].flags[].name",
+      "type": "string"
+    },
+    {
+      "path": "result.commands[].flags[].type",
+      "type": "string"
+    },
+    {
+      "path": "result.commands[].flags[].usage",
+      "type": "string"
+    },
+    {
+      "path": "result.commands[].interactive",
+      "type": "boolean"
+    },
+    {
+      "path": "result.commands[].name",
+      "type": "string"
+    },
+    {
+      "path": "result.commands[].reads_server",
+      "type": "boolean"
+    },
+    {
+      "path": "result.commands[].runs_repo_scripts",
+      "type": "boolean"
+    },
+    {
+      "path": "result.commands[].schema_version",
+      "type": "integer"
+    },
+    {
+      "path": "result.commands[].summary",
+      "type": "string"
+    },
+    {
+      "path": "result.commands[].usage",
+      "type": "string"
+    },
+    {
+      "path": "result.commands[].writes",
+      "type": "string"
+    },
+    {
+      "path": "result.error_codes",
+      "type": "array"
+    },
+    {
+      "path": "result.error_codes[]",
+      "type": "object"
+    },
+    {
+      "path": "result.error_codes[].agent_can_remediate",
+      "type": "boolean"
+    },
+    {
+      "path": "result.error_codes[].code",
+      "type": "string"
+    },
+    {
+      "path": "result.error_codes[].exit_code",
+      "type": "integer"
+    },
+    {
+      "path": "result.error_codes[].human_approval_required",
+      "type": "boolean"
+    },
+    {
+      "path": "result.error_codes[].meaning",
+      "type": "string"
+    },
+    {
+      "path": "result.error_codes[].retryable",
+      "type": "boolean"
+    },
+    {
+      "path": "result.exit_codes",
+      "type": "object"
+    },
+    {
+      "path": "result.exit_codes.*",
+      "type": "string"
+    },
+    {
+      "path": "result.global_flags",
+      "type": "array"
+    },
+    {
+      "path": "result.global_flags[]",
+      "type": "object"
+    },
+    {
+      "path": "result.global_flags[].default",
+      "type": "string"
+    },
+    {
+      "path": "result.global_flags[].name",
+      "type": "string"
+    },
+    {
+      "path": "result.global_flags[].type",
+      "type": "string"
+    },
+    {
+      "path": "result.global_flags[].usage",
+      "type": "string"
+    },
+    {
+      "path": "schema_version",
+      "type": "integer"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "command": "schema output",
+  "schema_version": 1,
+  "fields": [
+    {
+      "path": "backbar_version",
+      "type": "string"
+    },
+    {
+      "path": "command",
+      "type": "string"
+    },
+    {
+      "path": "error",
+      "type": "object|null"
+    },
+    {
+      "path": "error.agent_can_remediate",
+      "type": "boolean"
+    },
+    {
+      "path": "error.code",
+      "type": "string"
+    },
+    {
+      "path": "error.exit_code",
+      "type": "integer"
+    },
+    {
+      "path": "error.human_approval_required",
+      "type": "boolean"
+    },
+    {
+      "path": "error.message",
+      "type": "string"
+    },
+    {
+      "path": "error.remediation",
+      "type": "string"
+    },
+    {
+      "path": "error.retryable",
+      "type": "boolean"
+    },
+    {
+      "path": "ok",
+      "type": "boolean"
+    },
+    {
+      "path": "result",
+      "type": "object"
+    },
+    {
+      "path": "result.command",
+      "type": "string"
+    },
+    {
+      "path": "result.fields",
+      "type": "array"
+    },
+    {
+      "path": "result.fields[]",
+      "type": "object"
+    },
+    {
+      "path": "result.fields[].path",
+      "type": "string"
+    },
+    {
+      "path": "result.fields[].type",
+      "type": "string"
+    },
+    {
+      "path": "result.schema_version",
+      "type": "integer"
+    },
+    {
+      "path": "schema_version",
+      "type": "integer"
+    }
+  ]
+}

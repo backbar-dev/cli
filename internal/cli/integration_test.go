@@ -1,0 +1,284 @@
+package cli
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/backbar-dev/cli/internal/remote"
+)
+
+func TestMain(m *testing.M) {
+	checkGHAuth = false
+	os.Exit(m.Run())
+}
+
+func TestStatusReadsServerThroughFixedProbe(t *testing.T) {
+	dir := serverFixture(t, "")
+	head := run(t, dir, "git", "rev-parse", "HEAD")
+	log := fakeSSH(t, probeAnswer(head, "inactive", "success", ""))
+
+	code, env, raw := cli(t, "status", "--dir", dir)
+	if code != 0 || errCode(env) != "" {
+		t.Fatalf("status failed: %d %s", code, raw)
+	}
+	if got := get(env, "result", "remote", "target", "alias"); got != "fixture-admin" {
+		t.Errorf("alias = %v, want fixture-admin (restricted mode adds -admin)", got)
+	}
+	if got := get(env, "result", "remote", "live_is_origin_tip"); got != true {
+		t.Errorf("live_is_origin_tip = %v", got)
+	}
+	if got := get(env, "result", "remote", "state", "conformance", "failed"); got != float64(1) {
+		t.Errorf("conformance failed = %v", got)
+	}
+	if got := get(env, "result", "remote", "host_layer_current"); got != true {
+		t.Errorf("host_layer_current = %v", got)
+	}
+	if strings.Contains(raw, "this-value-must-never-be-printed") || strings.Contains(raw, "192.0.2.10") {
+		t.Error("status printed an inventory value other than the host's name")
+	}
+	calls, _ := os.ReadFile(log)
+	c := string(calls)
+	if !strings.Contains(c, "ARG BatchMode=yes") {
+		t.Error("ssh was not run in batch mode")
+	}
+	if !strings.Contains(c, "ARG "+strings.SplitN(remote.ProbeScript, "\n", 2)[0]) || strings.Count(c, "CALL ") != 1 {
+		t.Errorf("expected exactly one call carrying the fixed probe script:\n%s", c)
+	}
+	if !strings.Contains(c, "STDIN-IS-TTY no") {
+		t.Error("ssh had a terminal on stdin")
+	}
+}
+
+func TestStatusUnreachableIsRetryable(t *testing.T) {
+	dir := serverFixture(t, "")
+	fakeSSH(t, "EXIT:255\nssh: connect to host fixture port 22: Operation timed out\n")
+	code, env, _ := cli(t, "status", "--dir", dir)
+	if errCode(env) != "SSH_UNREACHABLE" || code != 4 || get(env, "error", "retryable") != true {
+		t.Fatalf("got %d %v", code, env["error"])
+	}
+}
+
+func TestUnconfiguredAliasIsRefusedNotGuessed(t *testing.T) {
+	dir := serverFixture(t, "")
+	log := fakeSSH(t, "")
+	code, env, _ := cli(t, "status", "--dir", dir, "--ssh-alias", "someone-else")
+	if errCode(env) != "SSH_ALIAS_UNKNOWN" || get(env, "error", "human_approval_required") != true || code != 2 {
+		t.Fatalf("got %d %v", code, env["error"])
+	}
+	if b, _ := os.ReadFile(log); len(b) != 0 {
+		t.Errorf("backbar connected despite the unknown alias:\n%s", b)
+	}
+}
+
+func TestDeployWaitServerReachesTarget(t *testing.T) {
+	dir := serverFixture(t, "")
+	old := run(t, dir, "git", "rev-parse", "HEAD")
+	write(t, filepath.Join(dir, "apps", "web", "web.caddy"), "# route 2\n", 0o644)
+	head := commitAll(t, dir, "second")
+	fakeSSH(t,
+		probeAnswer(old, "activating", "success", ""),
+		probeAnswer(head, "activating", "success", ""),
+		probeAnswer(head, "inactive", "success", ""))
+	code, env, raw := cli(t, "deploy", "wait", "--dir", dir, "--interval", "10ms", "--timeout", "5s")
+	if code != 0 || get(env, "result", "serving") != true {
+		t.Fatalf("deploy wait: %d %s", code, raw)
+	}
+	if get(env, "result", "polls") != float64(3) || get(env, "result", "target_commit") != head {
+		t.Errorf("polls/target wrong: %s", raw)
+	}
+}
+
+func TestDeployWaitTimesOut(t *testing.T) {
+	dir := serverFixture(t, "")
+	fakeSSH(t, probeAnswer("1111111111111111111111111111111111111111", "inactive", "success", ""))
+	code, env, _ := cli(t, "deploy", "wait", "--dir", dir, "--timeout", "0")
+	if errCode(env) != "DEPLOY_TIMEOUT" || code != 4 || get(env, "error", "retryable") != true {
+		t.Fatalf("got %d %v", code, env["error"])
+	}
+}
+
+func TestDeployWaitHeldNeedsAPerson(t *testing.T) {
+	dir := serverFixture(t, "")
+	head := run(t, dir, "git", "rev-parse", "HEAD")
+	ans := strings.Replace(probeAnswer("1111111111111111111111111111111111111111", "inactive", "success", ""), "held=\n", "held="+head+"\n", 1)
+	fakeSSH(t, ans)
+	code, env, _ := cli(t, "deploy", "wait", "--dir", dir, "--timeout", "1m", "--interval", "10ms")
+	if errCode(env) != "DEPLOY_HELD" || code != 3 || get(env, "error", "human_approval_required") != true {
+		t.Fatalf("got %d %v", code, env["error"])
+	}
+}
+
+func TestDeployWaitRefusesUnpushedCommit(t *testing.T) {
+	dir := serverFixture(t, "")
+	write(t, filepath.Join(dir, "local.txt"), "x\n", 0o644)
+	run(t, dir, "git", "add", "-A")
+	run(t, dir, "git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "not pushed")
+	fakeSSH(t, "")
+	code, env, _ := cli(t, "deploy", "wait", "--dir", dir, "--commit", "HEAD", "--timeout", "0")
+	if errCode(env) != "COMMIT_NOT_PUSHED" || code != 3 {
+		t.Fatalf("got %d %v", code, env["error"])
+	}
+}
+
+func TestDeployWaitAppByXRelease(t *testing.T) {
+	dir := appFixture(t, true, "ci:\n\ttrue\n")
+	head := run(t, dir, "git", "rev-parse", "HEAD")
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls < 2 {
+			w.Header().Set("X-Release", "000000000000")
+		} else {
+			w.Header().Set("X-Release", head[:12])
+		}
+		w.Write([]byte("ready"))
+	}))
+	defer srv.Close()
+	code, env, raw := cli(t, "deploy", "wait", "--dir", dir, "--url", srv.URL+"/readyz", "--interval", "10ms", "--timeout", "5s")
+	if code != 0 || get(env, "result", "http", "x_release") != head[:12] {
+		t.Fatalf("deploy wait: %d %s", code, raw)
+	}
+}
+
+func TestDeployWaitAppWithoutHeaderIsUnverifiable(t *testing.T) {
+	dir := appFixture(t, true, "ci:\n\ttrue\n")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("sign in")) }))
+	defer srv.Close()
+	_, env, _ := cli(t, "deploy", "wait", "--dir", dir, "--url", srv.URL, "--timeout", "0")
+	if errCode(env) != "RELEASE_UNVERIFIABLE" {
+		t.Fatalf("got %v", env["error"])
+	}
+}
+
+func TestCheckServerRunsScaffoldChecks(t *testing.T) {
+	dir := serverFixture(t, "check-inventory.sh")
+	code, env, raw := cli(t, "check", "--dir", dir)
+	if errCode(env) != "CHECKS_FAILED" || code != 1 {
+		t.Fatalf("got %d %s", code, raw)
+	}
+	steps := get(env, "result", "steps").([]any)
+	if len(steps) != 3 {
+		t.Fatalf("want 3 steps: %s", raw)
+	}
+	want := map[string]string{"server-files": "passed", "inventory": "failed", "caddy-routes": "passed"}
+	for _, s := range steps {
+		m := s.(map[string]any)
+		if want[m["name"].(string)] != m["status"] {
+			t.Errorf("%v: %v", m["name"], m["status"])
+		}
+	}
+	if !strings.Contains(raw, "SERVER_ROOT=set") {
+		t.Error("the checks did not receive SERVER_ROOT")
+	}
+}
+
+func TestCheckAppPrefersMakeCI(t *testing.T) {
+	dir := appFixture(t, true, "ci:\n\t@echo ci-ran\ntest:\n\t@echo test-ran\n")
+	code, env, raw := cli(t, "check", "--dir", dir)
+	if code != 0 || !strings.Contains(raw, "ci-ran") || strings.Contains(raw, "test-ran") {
+		t.Fatalf("got %d %s", code, raw)
+	}
+	_ = env
+}
+
+func TestCheckAppFallsBackToTargets(t *testing.T) {
+	dir := appFixture(t, true, "test:\n\t@echo test-ran\nlint:\n\t@echo lint-ran\n")
+	code, _, raw := cli(t, "check", "--dir", dir)
+	if code != 0 || !strings.Contains(raw, "test-ran") || !strings.Contains(raw, "lint-ran") {
+		t.Fatalf("got %d %s", code, raw)
+	}
+}
+
+func TestInitAppHandsOverNonInteractively(t *testing.T) {
+	dir := appFixture(t, false, "ci:\n\ttrue\n")
+	code, env, raw := cli(t, "init", "--dir", dir, "--", "--name", "rota")
+	if code != 0 || get(env, "result", "action") != "handed_over" {
+		t.Fatalf("got %d %s", code, raw)
+	}
+	if !strings.Contains(raw, "init.sh args: --yes --name rota") || !strings.Contains(raw, "stdin is empty") {
+		t.Errorf("init.sh was not run with --yes and an empty stdin: %s", raw)
+	}
+	// Once set up, init does nothing.
+	code, env, _ = cli(t, "init", "--dir", dir)
+	if code != 0 || get(env, "result", "action") != "none" {
+		t.Errorf("second init: %d %v", code, env)
+	}
+}
+
+func TestInitRefusesForce(t *testing.T) {
+	dir := appFixture(t, false, "ci:\n\ttrue\n")
+	_, env, _ := cli(t, "init", "--dir", dir, "--", "--force")
+	if errCode(env) != "USAGE" {
+		t.Fatalf("got %v", env["error"])
+	}
+}
+
+func TestInitServerPendingNeedsAPerson(t *testing.T) {
+	dir := serverFixture(t, "")
+	code, env, raw := cli(t, "init", "--dir", dir)
+	if errCode(env) != "INIT_PENDING" || code != 3 || !strings.Contains(raw, "a person") {
+		t.Fatalf("got %d %s", code, raw)
+	}
+}
+
+func TestInitEmptyDirectoryNeedsAPerson(t *testing.T) {
+	dir := t.TempDir()
+	code, env, _ := cli(t, "init", "--dir", dir)
+	if errCode(env) != "EMPTY_REPO" || code != 3 || get(env, "error", "human_approval_required") != true {
+		t.Fatalf("got %d %v", code, env["error"])
+	}
+}
+
+func TestDoctorServerConnectivity(t *testing.T) {
+	dir := serverFixture(t, "")
+	fakeSSH(t, "backbar_ping=1\nsudo=1\n")
+	_, env, raw := cli(t, "doctor", "--dir", dir)
+	found := false
+	for _, c := range get(env, "result", "checks").([]any) {
+		m := c.(map[string]any)
+		if m["name"] == "server:ssh" {
+			found = m["status"] == "ok"
+		}
+	}
+	if !found {
+		t.Fatalf("server:ssh not ok: %s", raw)
+	}
+}
+
+func TestContextAndGuideFollowTheRepository(t *testing.T) {
+	app := appFixture(t, true, "ci:\n\ttrue\n")
+	_, env, _ := cli(t, "context", "--dir", app)
+	if get(env, "result", "project_type") != "app" || get(env, "result", "name") != "rota" || get(env, "result", "advisory") != true {
+		t.Fatalf("context: %v", env["result"])
+	}
+	_, env, _ = cli(t, "guide", "--dir", app)
+	text := get(env, "result", "text").(string)
+	if get(env, "result", "topic") != "app" || strings.Contains(text, "This is a server repo") {
+		t.Errorf("guide in an app repo gave %v", get(env, "result", "topic"))
+	}
+	srv := serverFixture(t, "")
+	fakeSSH(t, "")
+	_, env, _ = cli(t, "context", "--dir", srv)
+	if get(env, "result", "target_server", "alias") != "fixture-admin" {
+		t.Errorf("context target: %v", get(env, "result", "target_server"))
+	}
+	_, env, _ = cli(t, "guide", "--dir", srv)
+	if get(env, "result", "topic") != "server" {
+		t.Errorf("guide in a server repo gave %v", get(env, "result", "topic"))
+	}
+}
+
+func TestUsageErrorsAreStructured(t *testing.T) {
+	code, env, _ := cli(t, "status", "--no-such-flag")
+	if errCode(env) != "USAGE" || code != 2 {
+		t.Fatalf("got %d %v", code, env)
+	}
+	code, env, _ = cli(t, "nonsense")
+	if errCode(env) != "USAGE" || code != 2 {
+		t.Fatalf("got %d %v", code, env)
+	}
+}

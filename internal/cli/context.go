@@ -1,0 +1,141 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/backbar-dev/cli/internal/errs"
+	"github.com/backbar-dev/cli/internal/repo"
+)
+
+// Capability is one thing backbar believes this checkout can do.
+type Capability struct {
+	Name     string `json:"name"`
+	Believed bool   `json:"believed"`
+	Basis    string `json:"basis"`
+}
+
+// ContextResult is the output of backbar context.
+type ContextResult struct {
+	Repo         repo.Info    `json:"repo"`
+	ProjectType  string       `json:"project_type"` // server, app, site, empty or unknown
+	Name         string       `json:"name"`
+	TargetServer *Target      `json:"target_server"`
+	SigningKey   bool         `json:"signing_key_configured"`
+	Capabilities []Capability `json:"capabilities"`
+	Advisory     bool         `json:"advisory"`
+	AdvisoryNote string       `json:"advisory_note"`
+}
+
+const advisoryNote = "These capabilities are backbar's belief from the repository's kind, the signing settings and the SSH configuration. They are advisory only: the enforcement boundary is the owner's signing key, the server's signature check and its access rules, never this CLI."
+
+func projectType(k repo.Kind) string {
+	if k == repo.Static {
+		return "site"
+	}
+	return string(k)
+}
+
+// yamlScalar reads a top-level "key: value" line without parsing the rest.
+func yamlScalar(path, key string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		if v, ok := strings.CutPrefix(s.Text(), key+":"); ok {
+			return strings.Trim(strings.TrimSpace(v), `"'`)
+		}
+	}
+	return ""
+}
+
+func signingConfigured(ctx context.Context, dir string) bool {
+	sign, _ := git(ctx, dir, "config", "--bool", "--get", "commit.gpgsign")
+	key, _ := git(ctx, dir, "config", "--get", "user.signingkey")
+	return sign == "true" && key != ""
+}
+
+func readContext(ctx context.Context, dir, aliasFlag string) (ContextResult, error) {
+	res := ContextResult{Capabilities: []Capability{}, Advisory: true, AdvisoryNote: advisoryNote}
+	info, e := detect(ctx, dir)
+	if e != nil {
+		return res, e
+	}
+	res.Repo, res.ProjectType = info, projectType(info.Kind)
+	res.SigningKey = info.IsGit && signingConfigured(ctx, info.Root)
+	_, hasRemote := git(ctx, info.Root, "remote", "get-url", "origin")
+	hasRemote = hasRemote && info.IsGit
+
+	capab := func(name string, b bool, basis string) {
+		res.Capabilities = append(res.Capabilities, Capability{name, b, basis})
+	}
+	switch info.Kind {
+	case repo.App:
+		res.Name = yamlScalar(filepath.Join(info.Root, "app.yaml"), "name")
+		capab("publish_image", hasRemote, "an app's CI publishes its image when a commit reaches main; this needs an origin remote")
+		capab("request_deployment", hasRemote, "a deployment is requested by proposing the new digest to the server repo; the server's owner signs it")
+		capab("approve_capabilities", false, "an app's permissions are approved in the server repo, by the owner's signature")
+		capab("modify_infrastructure", false, "an app repo holds no infrastructure")
+	case repo.Static:
+		res.Name = yamlScalar(filepath.Join(info.Root, "site.yaml"), "slug")
+		capab("publish_image", false, "a static site is built on the server; it has no image")
+		capab("request_deployment", hasRemote, "a site is published when a commit reaches its main branch and the server rebuilds it")
+		capab("approve_capabilities", false, "a site's access is approved in the server repo, by the owner's signature")
+		capab("modify_infrastructure", false, "a site repo holds no infrastructure")
+	case repo.Server:
+		alias := false
+		if t, te := resolveTarget(ctx, info.Root, aliasFlag); t.Alias != "" {
+			tt := t
+			res.TargetServer = &tt
+			res.Name = t.Host
+			alias = te == nil
+		}
+		capab("publish_image", false, "a server repo publishes no image")
+		capab("request_deployment", res.SigningKey && hasRemote, "a server deploys signed commits that reach main; this needs a signing key in git's settings and an origin remote")
+		capab("approve_capabilities", res.SigningKey, "an approval is the owner's signature on the server repo commit; this needs a signing key in git's settings, and the key must be the owner's")
+		capab("modify_infrastructure", res.SigningKey && alias, "host changes go through signed commits and, for a play, the admin alias; this needs both")
+	default:
+		capab("publish_image", false, "nothing to publish yet")
+		capab("request_deployment", false, "nothing to deploy yet")
+		capab("approve_capabilities", false, "no server repo here")
+		capab("modify_infrastructure", false, "no server repo here")
+	}
+	return res, nil
+}
+
+func contextCmd(a *app) *cobra.Command {
+	var alias string
+	c := &cobra.Command{
+		Use:   "context",
+		Short: "Show the project type, its name, the target server and what this checkout can do (advisory)",
+		Args:  cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			res, err := readContext(c.Context(), a.dir, alias)
+			emit(a, "context", res, errs.From(err), func(w io.Writer) { printContext(w, res) })
+			return done(a)
+		},
+	}
+	c.Flags().StringVar(&alias, "ssh-alias", "", "the server's admin alias (default: the inventory's host, with -admin in restricted mode)")
+	return c
+}
+
+func printContext(w io.Writer, r ContextResult) {
+	fmt.Fprintf(w, "Project: %s %s (%s)\n", r.ProjectType, r.Name, tilde(r.Repo.Root))
+	if r.TargetServer != nil {
+		fmt.Fprintf(w, "Target server: %s through %s (configured: %v)\n", r.TargetServer.Host, r.TargetServer.Alias, r.TargetServer.Configured)
+	}
+	for _, c := range r.Capabilities {
+		fmt.Fprintf(w, "  %-22s %-5v %s\n", c.Name, c.Believed, c.Basis)
+	}
+	fmt.Fprintln(w, r.AdvisoryNote)
+}

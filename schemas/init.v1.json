@@ -1,0 +1,138 @@
+{
+  "command": "init",
+  "schema_version": 1,
+  "fields": [
+    {
+      "path": "backbar_version",
+      "type": "string"
+    },
+    {
+      "path": "command",
+      "type": "string"
+    },
+    {
+      "path": "error",
+      "type": "object|null"
+    },
+    {
+      "path": "error.agent_can_remediate",
+      "type": "boolean"
+    },
+    {
+      "path": "error.code",
+      "type": "string"
+    },
+    {
+      "path": "error.exit_code",
+      "type": "integer"
+    },
+    {
+      "path": "error.human_approval_required",
+      "type": "boolean"
+    },
+    {
+      "path": "error.message",
+      "type": "string"
+    },
+    {
+      "path": "error.remediation",
+      "type": "string"
+    },
+    {
+      "path": "error.retryable",
+      "type": "boolean"
+    },
+    {
+      "path": "ok",
+      "type": "boolean"
+    },
+    {
+      "path": "result",
+      "type": "object"
+    },
+    {
+      "path": "result.action",
+      "type": "string"
+    },
+    {
+      "path": "result.next",
+      "type": "array"
+    },
+    {
+      "path": "result.next[]",
+      "type": "string"
+    },
+    {
+      "path": "result.repo",
+      "type": "object"
+    },
+    {
+      "path": "result.repo.evidence",
+      "type": "array"
+    },
+    {
+      "path": "result.repo.evidence[]",
+      "type": "string"
+    },
+    {
+      "path": "result.repo.initialised",
+      "type": "boolean"
+    },
+    {
+      "path": "result.repo.is_git",
+      "type": "boolean"
+    },
+    {
+      "path": "result.repo.kind",
+      "type": "string"
+    },
+    {
+      "path": "result.repo.root",
+      "type": "string"
+    },
+    {
+      "path": "result.step",
+      "type": "object|null"
+    },
+    {
+      "path": "result.step.command",
+      "type": "array"
+    },
+    {
+      "path": "result.step.command[]",
+      "type": "string"
+    },
+    {
+      "path": "result.step.duration_ms",
+      "type": "integer"
+    },
+    {
+      "path": "result.step.exit_code",
+      "type": "integer"
+    },
+    {
+      "path": "result.step.name",
+      "type": "string"
+    },
+    {
+      "path": "result.step.note",
+      "type": "string"
+    },
+    {
+      "path": "result.step.output_tail",
+      "type": "array"
+    },
+    {
+      "path": "result.step.output_tail[]",
+      "type": "string"
+    },
+    {
+      "path": "result.step.status",
+      "type": "string"
+    },
+    {
+      "path": "schema_version",
+      "type": "integer"
+    }
+  ]
+}

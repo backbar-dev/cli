@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# A stand-in for ssh in the tests. It never connects anywhere.
+#
+#   ssh -G <alias>   prints a configuration; an alias named in $FAKE_SSH_KNOWN
+#                    resolves to a documentation address, any other to itself
+#                    (which backbar reads as "not configured").
+#   ssh ... <alias> <script>
+#                    appends the arguments to $FAKE_SSH_LOG, then prints
+#                    $FAKE_SSH_DIR/<n>.out and exits with <n>.exit for the
+#                    n-th call (the last answer repeats).
+set -u
+if [[ "${1:-}" == "-G" ]]; then
+  if [[ " ${FAKE_SSH_KNOWN:-} " == *" $2 "* ]]; then
+    printf 'host %s\nhostname 192.0.2.10\nuser admin\n' "$2"
+  else
+    printf 'host %s\nhostname %s\n' "$2" "$2"
+  fi
+  exit 0
+fi
+n=$(( $(cat "$FAKE_SSH_DIR/count" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$FAKE_SSH_DIR/count"
+{
+  printf 'CALL %d\n' "$n"
+  for a in "$@"; do printf 'ARG %s\n' "$a"; done
+  printf 'STDIN-IS-TTY %s\n' "$([[ -t 0 ]] && echo yes || echo no)"
+  printf 'END\n'
+} >> "$FAKE_SSH_LOG"
+while (( n > 1 )) && [[ ! -f "$FAKE_SSH_DIR/$n.out" ]]; do n=$(( n - 1 )); done
+cat "$FAKE_SSH_DIR/$n.out" 2>/dev/null
+exit "$(cat "$FAKE_SSH_DIR/$n.exit" 2>/dev/null || echo 0)"

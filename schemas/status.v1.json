@@ -1,0 +1,322 @@
+{
+  "command": "status",
+  "schema_version": 1,
+  "fields": [
+    {
+      "path": "backbar_version",
+      "type": "string"
+    },
+    {
+      "path": "command",
+      "type": "string"
+    },
+    {
+      "path": "error",
+      "type": "object|null"
+    },
+    {
+      "path": "error.agent_can_remediate",
+      "type": "boolean"
+    },
+    {
+      "path": "error.code",
+      "type": "string"
+    },
+    {
+      "path": "error.exit_code",
+      "type": "integer"
+    },
+    {
+      "path": "error.human_approval_required",
+      "type": "boolean"
+    },
+    {
+      "path": "error.message",
+      "type": "string"
+    },
+    {
+      "path": "error.remediation",
+      "type": "string"
+    },
+    {
+      "path": "error.retryable",
+      "type": "boolean"
+    },
+    {
+      "path": "ok",
+      "type": "boolean"
+    },
+    {
+      "path": "result",
+      "type": "object"
+    },
+    {
+      "path": "result.local",
+      "type": "object"
+    },
+    {
+      "path": "result.local.ahead",
+      "type": "integer"
+    },
+    {
+      "path": "result.local.behind",
+      "type": "integer"
+    },
+    {
+      "path": "result.local.branch",
+      "type": "string"
+    },
+    {
+      "path": "result.local.deploy_branch",
+      "type": "string"
+    },
+    {
+      "path": "result.local.dirty_files",
+      "type": "integer"
+    },
+    {
+      "path": "result.local.head",
+      "type": "string"
+    },
+    {
+      "path": "result.local.head_is_origin_tip",
+      "type": "boolean"
+    },
+    {
+      "path": "result.local.head_signature",
+      "type": "string"
+    },
+    {
+      "path": "result.local.origin_tip",
+      "type": "string"
+    },
+    {
+      "path": "result.local.origin_tip_source",
+      "type": "string"
+    },
+    {
+      "path": "result.local.scaffold_commit",
+      "type": "string"
+    },
+    {
+      "path": "result.local.scaffold_moved",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote",
+      "type": "object|null"
+    },
+    {
+      "path": "result.remote.commands_run",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.commands_run[]",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.host_layer_current",
+      "type": "boolean|null"
+    },
+    {
+      "path": "result.remote.live_is_origin_tip",
+      "type": "boolean|null"
+    },
+    {
+      "path": "result.remote.reachable",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote.state",
+      "type": "object|null"
+    },
+    {
+      "path": "result.remote.state.auto_deploy",
+      "type": "object"
+    },
+    {
+      "path": "result.remote.state.auto_deploy.active_state",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.auto_deploy.exit_status",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.auto_deploy.finished_at",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.auto_deploy.result",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.conformance",
+      "type": "object"
+    },
+    {
+      "path": "result.remote.state.conformance.available",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote.state.conformance.checked",
+      "type": "integer"
+    },
+    {
+      "path": "result.remote.state.conformance.checked_at",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.conformance.failed",
+      "type": "integer"
+    },
+    {
+      "path": "result.remote.state.conformance.failures",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.state.conformance.failures[]",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.conformance.markers",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.state.conformance.markers[]",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.conformance.service_finished_at",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.conformance.service_result",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.conformance.timer_active_state",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.conformance.timer_last_triggered",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.conformance.timer_load_state",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.conformance.timer_next_run",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.held",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.host_layer_applied",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.last_deploy_line",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.last_deploy_outcome",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.last_deployed",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.live_commit",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.release_exported",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.release_scaffold",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.state.release_tree",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote.state.sudo_read_without_password",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote.state.unavailable",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.state.unavailable[]",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.target",
+      "type": "object"
+    },
+    {
+      "path": "result.remote.target.alias",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.target.alias_configured",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote.target.alias_source",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.target.host",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.target.inventory_source",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.target.restricted_mode",
+      "type": "boolean"
+    },
+    {
+      "path": "result.repo",
+      "type": "object"
+    },
+    {
+      "path": "result.repo.evidence",
+      "type": "array"
+    },
+    {
+      "path": "result.repo.evidence[]",
+      "type": "string"
+    },
+    {
+      "path": "result.repo.initialised",
+      "type": "boolean"
+    },
+    {
+      "path": "result.repo.is_git",
+      "type": "boolean"
+    },
+    {
+      "path": "result.repo.kind",
+      "type": "string"
+    },
+    {
+      "path": "result.repo.root",
+      "type": "string"
+    },
+    {
+      "path": "schema_version",
+      "type": "integer"
+    }
+  ]
+}

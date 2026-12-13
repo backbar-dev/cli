@@ -1,0 +1,154 @@
+{
+  "command": "context",
+  "schema_version": 1,
+  "fields": [
+    {
+      "path": "backbar_version",
+      "type": "string"
+    },
+    {
+      "path": "command",
+      "type": "string"
+    },
+    {
+      "path": "error",
+      "type": "object|null"
+    },
+    {
+      "path": "error.agent_can_remediate",
+      "type": "boolean"
+    },
+    {
+      "path": "error.code",
+      "type": "string"
+    },
+    {
+      "path": "error.exit_code",
+      "type": "integer"
+    },
+    {
+      "path": "error.human_approval_required",
+      "type": "boolean"
+    },
+    {
+      "path": "error.message",
+      "type": "string"
+    },
+    {
+      "path": "error.remediation",
+      "type": "string"
+    },
+    {
+      "path": "error.retryable",
+      "type": "boolean"
+    },
+    {
+      "path": "ok",
+      "type": "boolean"
+    },
+    {
+      "path": "result",
+      "type": "object"
+    },
+    {
+      "path": "result.advisory",
+      "type": "boolean"
+    },
+    {
+      "path": "result.advisory_note",
+      "type": "string"
+    },
+    {
+      "path": "result.capabilities",
+      "type": "array"
+    },
+    {
+      "path": "result.capabilities[]",
+      "type": "object"
+    },
+    {
+      "path": "result.capabilities[].basis",
+      "type": "string"
+    },
+    {
+      "path": "result.capabilities[].believed",
+      "type": "boolean"
+    },
+    {
+      "path": "result.capabilities[].name",
+      "type": "string"
+    },
+    {
+      "path": "result.name",
+      "type": "string"
+    },
+    {
+      "path": "result.project_type",
+      "type": "string"
+    },
+    {
+      "path": "result.repo",
+      "type": "object"
+    },
+    {
+      "path": "result.repo.evidence",
+      "type": "array"
+    },
+    {
+      "path": "result.repo.evidence[]",
+      "type": "string"
+    },
+    {
+      "path": "result.repo.initialised",
+      "type": "boolean"
+    },
+    {
+      "path": "result.repo.is_git",
+      "type": "boolean"
+    },
+    {
+      "path": "result.repo.kind",
+      "type": "string"
+    },
+    {
+      "path": "result.repo.root",
+      "type": "string"
+    },
+    {
+      "path": "result.signing_key_configured",
+      "type": "boolean"
+    },
+    {
+      "path": "result.target_server",
+      "type": "object|null"
+    },
+    {
+      "path": "result.target_server.alias",
+      "type": "string"
+    },
+    {
+      "path": "result.target_server.alias_configured",
+      "type": "boolean"
+    },
+    {
+      "path": "result.target_server.alias_source",
+      "type": "string"
+    },
+    {
+      "path": "result.target_server.host",
+      "type": "string"
+    },
+    {
+      "path": "result.target_server.inventory_source",
+      "type": "string"
+    },
+    {
+      "path": "result.target_server.restricted_mode",
+      "type": "boolean"
+    },
+    {
+      "path": "schema_version",
+      "type": "integer"
+    }
+  ]
+}

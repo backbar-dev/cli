@@ -1,0 +1,246 @@
+// Package repo works out what kind of repository backbar is standing in, and
+// reads the few facts it needs from it.
+//
+// It reads; it never writes. From a server repo's inventory it reads only the
+// host's name and whether the server runs in restricted mode, never any other
+// value, because an inventory kept off the repo (ansible/hosts) can hold
+// secrets.
+package repo
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/backbar-dev/cli/internal/runx"
+)
+
+// Kind is the kind of repository.
+type Kind string
+
+const (
+	Server  Kind = "server"  // a server repo: scaffold/ submodule, apps/, docker-compose.yml
+	App     Kind = "app"     // an app made from the app template: app.yaml and go.mod
+	Static  Kind = "static"  // a static site made from the site template: site.yaml and hugo.toml
+	Empty   Kind = "empty"   // an empty directory, or a repository with no files yet
+	Unknown Kind = "unknown" // anything else
+)
+
+// Info describes the repository.
+type Info struct {
+	Root        string `json:"root"`
+	Kind        Kind   `json:"kind"`
+	IsGit       bool   `json:"is_git"`
+	Initialised bool   `json:"initialised"`
+	// Evidence lists the files that decided the kind.
+	Evidence []string `json:"evidence"`
+}
+
+func exists(root, rel string) bool {
+	_, err := os.Stat(filepath.Join(root, rel))
+	return err == nil
+}
+
+func fileHasLine(path string, re *regexp.Regexp) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		if re.MatchString(s.Text()) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	appTemplateName  = regexp.MustCompile(`^name:\s*starterapp\s*$`)
+	siteTemplateSlug = regexp.MustCompile(`^slug:\s*example-site\s*$`)
+)
+
+// Detect works out the kind of the repository containing dir.
+func Detect(ctx context.Context, dir string) (Info, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return Info{}, err
+	}
+	st, err := os.Stat(abs)
+	if err != nil {
+		return Info{}, err
+	}
+	if !st.IsDir() {
+		return Info{}, errors.New(abs + " is not a directory")
+	}
+	info := Info{Root: abs, Kind: Unknown, Evidence: []string{}}
+	if top, ok := runx.Output(ctx, abs, "git", "rev-parse", "--show-toplevel"); ok && top != "" {
+		info.Root, info.IsGit = top, true
+	}
+	root := info.Root
+
+	entries, _ := os.ReadDir(root)
+	visible := 0
+	for _, e := range entries {
+		if e.Name() != ".git" && e.Name() != ".DS_Store" {
+			visible++
+		}
+	}
+	switch {
+	case visible == 0:
+		info.Kind = Empty
+	case exists(root, "scaffold") && exists(root, "docker-compose.yml") && exists(root, "apps"):
+		info.Kind, info.Initialised = Server, true
+		info.Evidence = []string{"scaffold/", "docker-compose.yml", "apps/"}
+		if exists(root, ".scaffold-server.yml") {
+			info.Evidence = append(info.Evidence, ".scaffold-server.yml")
+		}
+	case exists(root, "app.yaml") && exists(root, "go.mod"):
+		info.Kind = App
+		info.Evidence = []string{"app.yaml", "go.mod"}
+		info.Initialised = !fileHasLine(filepath.Join(root, "app.yaml"), appTemplateName)
+	case exists(root, "site.yaml") && exists(root, "hugo.toml"):
+		info.Kind = Static
+		info.Evidence = []string{"site.yaml", "hugo.toml"}
+		info.Initialised = !fileHasLine(filepath.Join(root, "site.yaml"), siteTemplateSlug)
+	}
+	return info, nil
+}
+
+// Host is what backbar reads from a server repo's inventory.
+type Host struct {
+	Name       string `json:"name"`
+	Restricted bool   `json:"restricted_mode"`
+	Source     string `json:"source"`
+}
+
+// ErrNoInventory means neither inventory file names a host.
+var ErrNoInventory = errors.New("no host found in ansible/inventory.yml or ansible/hosts")
+
+// ReadHost reads the first server's name from the tracked inventory
+// (ansible/inventory.yml) or, failing that, the operator's untracked
+// ansible/hosts. Restricted mode is read from deploy_restricted_mode, or from
+// plays connecting as the admin account.
+func ReadHost(root string) (Host, error) {
+	if h, ok := readYAMLInventory(filepath.Join(root, "ansible", "inventory.yml")); ok {
+		return h, nil
+	}
+	if h, ok := readINIInventory(filepath.Join(root, "ansible", "hosts")); ok {
+		return h, nil
+	}
+	return Host{}, ErrNoInventory
+}
+
+func truthy(v any) bool {
+	switch t := v.(type) {
+	case bool:
+		return t
+	case string:
+		s := strings.ToLower(strings.TrimSpace(t))
+		return s == "true" || s == "yes" || s == "1"
+	}
+	return false
+}
+
+func readYAMLInventory(path string) (Host, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return Host{}, false
+	}
+	var doc struct {
+		All struct {
+			Hosts    map[string]map[string]any `yaml:"hosts"`
+			Children map[string]struct {
+				Hosts map[string]map[string]any `yaml:"hosts"`
+			} `yaml:"children"`
+		} `yaml:"all"`
+	}
+	if yaml.Unmarshal(b, &doc) != nil {
+		return Host{}, false
+	}
+	pick := func(hosts map[string]map[string]any) (Host, bool) {
+		names := make([]string, 0, len(hosts))
+		for n := range hosts {
+			names = append(names, n)
+		}
+		if len(names) == 0 {
+			return Host{}, false
+		}
+		sort.Strings(names)
+		vars := hosts[names[0]]
+		r := truthy(vars["deploy_restricted_mode"]) || vars["ansible_user"] == "admin"
+		return Host{Name: names[0], Restricted: r, Source: "ansible/inventory.yml"}, true
+	}
+	if c, ok := doc.All.Children["servers"]; ok {
+		if h, ok := pick(c.Hosts); ok {
+			return h, true
+		}
+	}
+	return pick(doc.All.Hosts)
+}
+
+var iniHost = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9_.-]*)(\s|$)`)
+
+// readINIInventory reads the first host under [servers] and whether the
+// server is in restricted mode. It never keeps any other value.
+func readINIInventory(path string) (Host, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Host{}, false
+	}
+	defer f.Close()
+	var h Host
+	section := ""
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		line := strings.TrimSpace(s.Text())
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") {
+			section = strings.Trim(line, "[]")
+			continue
+		}
+		fields := strings.Fields(line)
+		switch section {
+		case "servers":
+			if h.Name == "" {
+				if m := iniHost.FindStringSubmatch(line); m != nil {
+					h.Name = m[1]
+				}
+				for _, f := range fields[1:] {
+					if f == "deploy_restricted_mode=true" || f == "ansible_user=admin" {
+						h.Restricted = true
+					}
+				}
+			}
+		case "servers:vars", "all:vars":
+			if line == "deploy_restricted_mode=true" || line == "ansible_user=admin" {
+				h.Restricted = true
+			}
+		}
+	}
+	if h.Name == "" {
+		return Host{}, false
+	}
+	h.Source = "ansible/hosts"
+	return h, true
+}
+
+// AdminAlias is the SSH alias backbar reads the server through: the host's
+// admin alias in restricted mode (docs/05: the deploy account can run only the
+// deploy wrapper there), and the host's own alias otherwise.
+func (h Host) AdminAlias() string {
+	if h.Restricted {
+		return h.Name + "-admin"
+	}
+	return h.Name
+}

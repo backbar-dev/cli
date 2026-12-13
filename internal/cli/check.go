@@ -1,0 +1,167 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/backbar-dev/cli/internal/errs"
+	"github.com/backbar-dev/cli/internal/repo"
+)
+
+// CheckResult is the output of backbar check.
+type CheckResult struct {
+	Repo   repo.Info `json:"repo"`
+	Steps  []Step    `json:"steps"`
+	Passed bool      `json:"passed"`
+}
+
+func checkCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "check",
+		Short: "Run the repository's own checks (an app's make ci; a server repo's file, inventory and route checks)",
+		Args:  cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			res, e := runCheck(c.Context(), a.dir)
+			emit(a, "check", res, e, func(w io.Writer) { printSteps(w, res) })
+			return done(a)
+		},
+	}
+}
+
+var makeTarget = regexp.MustCompile(`^([A-Za-z0-9_.-]+)\s*:`)
+
+// makeTargets lists the targets a Makefile defines at the start of a line.
+func makeTargets(root string) map[string]bool {
+	out := map[string]bool{}
+	f, err := os.Open(filepath.Join(root, "Makefile"))
+	if err != nil {
+		return out
+	}
+	defer f.Close()
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		if m := makeTarget.FindStringSubmatch(s.Text()); m != nil && !strings.Contains(s.Text(), ":=") {
+			out[m[1]] = true
+		}
+	}
+	return out
+}
+
+type plannedStep struct {
+	name string
+	argv []string
+	skip string
+}
+
+// serverSteps are the checks a server repo's CI runs, from the scaffold
+// submodule itself as CI does (scaffold docs/14), never through the shims.
+func serverSteps(root string) []plannedStep {
+	pick := func(paths ...string) string {
+		for _, p := range paths {
+			if exists(root, p) {
+				return p
+			}
+		}
+		return ""
+	}
+	var steps []plannedStep
+	for _, c := range []struct{ name, script, why string }{
+		{"server-files", "check-server-files.sh", "the scaffold has no check-server-files.sh"},
+		{"inventory", "check-inventory.sh", "this scaffold predates check-inventory.sh (the tracked inventory check)"},
+		{"caddy-routes", "check-generated-sync.sh", "the scaffold has no check-generated-sync.sh"},
+	} {
+		p := pick("scaffold/scripts/server/"+c.script, "scaffold/scripts/"+c.script)
+		if p == "" {
+			steps = append(steps, plannedStep{name: c.name, skip: c.why})
+			continue
+		}
+		steps = append(steps, plannedStep{name: c.name, argv: []string{"bash", p}})
+	}
+	return steps
+}
+
+func runCheck(ctx context.Context, dir string) (CheckResult, *errs.Error) {
+	res := CheckResult{Steps: []Step{}}
+	info, e := detect(ctx, dir)
+	if e != nil {
+		return res, e
+	}
+	res.Repo = info
+	var planned []plannedStep
+	var env []string
+	switch info.Kind {
+	case repo.Server:
+		planned = serverSteps(info.Root)
+		env = []string{"SERVER_ROOT=" + info.Root}
+	case repo.App:
+		t := makeTargets(info.Root)
+		if t["ci"] {
+			planned = []plannedStep{{name: "make ci", argv: []string{"make", "ci"}}}
+		} else {
+			for _, x := range []string{"test", "lint", "check-generated"} {
+				if t[x] {
+					planned = append(planned, plannedStep{name: "make " + x, argv: []string{"make", x}})
+				}
+			}
+		}
+	case repo.Static:
+		if makeTargets(info.Root)["check"] {
+			planned = []plannedStep{{name: "make check", argv: []string{"make", "check"}}}
+		}
+	default:
+		return res, errs.New(errs.WrongRepoKind, "Run backbar check in a server repo, an app or a static site.", "a %s directory has no checks to run", info.Kind)
+	}
+	if len(planned) == 0 {
+		return res, errs.New(errs.WrongRepoKind, "The Makefile defines none of the targets backbar runs (ci; or test, lint and check-generated; or check).", "no checks found")
+	}
+	res.Passed = true
+	for _, p := range planned {
+		if p.skip != "" {
+			res.Steps = append(res.Steps, Step{Name: p.name, Command: []string{}, Status: "skipped", ExitCode: 0, Output: []string{}, Note: p.skip})
+			continue
+		}
+		s := runStep(ctx, info.Root, p.name, env, 30*time.Minute, p.argv...)
+		if s.Status != "passed" {
+			res.Passed = false
+		}
+		res.Steps = append(res.Steps, s)
+	}
+	if !res.Passed {
+		return res, errs.New(errs.ChecksFailed, "Read each failed step's output_tail, fix the cause and run backbar check again.", "%d of %d check(s) failed", countStatus(res.Steps, "failed"), len(res.Steps))
+	}
+	return res, nil
+}
+
+func countStatus(steps []Step, st string) int {
+	n := 0
+	for _, s := range steps {
+		if s.Status == st {
+			n++
+		}
+	}
+	return n
+}
+
+func printSteps(w io.Writer, r CheckResult) {
+	fmt.Fprintf(w, "Repository: %s (%s)\n", tilde(r.Repo.Root), r.Repo.Kind)
+	for _, s := range r.Steps {
+		fmt.Fprintf(w, "  %-7s %-16s %s\n", strings.ToUpper(s.Status), s.Name, strings.Join(s.Command, " "))
+		if s.Note != "" {
+			fmt.Fprintf(w, "          %s\n", s.Note)
+		}
+		if s.Status == "failed" {
+			for _, l := range s.Output {
+				fmt.Fprintf(w, "          | %s\n", l)
+			}
+		}
+	}
+}

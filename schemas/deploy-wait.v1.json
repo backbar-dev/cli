@@ -1,0 +1,182 @@
+{
+  "command": "deploy wait",
+  "schema_version": 1,
+  "fields": [
+    {
+      "path": "backbar_version",
+      "type": "string"
+    },
+    {
+      "path": "command",
+      "type": "string"
+    },
+    {
+      "path": "error",
+      "type": "object|null"
+    },
+    {
+      "path": "error.agent_can_remediate",
+      "type": "boolean"
+    },
+    {
+      "path": "error.code",
+      "type": "string"
+    },
+    {
+      "path": "error.exit_code",
+      "type": "integer"
+    },
+    {
+      "path": "error.human_approval_required",
+      "type": "boolean"
+    },
+    {
+      "path": "error.message",
+      "type": "string"
+    },
+    {
+      "path": "error.remediation",
+      "type": "string"
+    },
+    {
+      "path": "error.retryable",
+      "type": "boolean"
+    },
+    {
+      "path": "ok",
+      "type": "boolean"
+    },
+    {
+      "path": "result",
+      "type": "object"
+    },
+    {
+      "path": "result.http",
+      "type": "object|null"
+    },
+    {
+      "path": "result.http.error",
+      "type": "string"
+    },
+    {
+      "path": "result.http.serving",
+      "type": "boolean"
+    },
+    {
+      "path": "result.http.status_code",
+      "type": "integer"
+    },
+    {
+      "path": "result.http.url",
+      "type": "string"
+    },
+    {
+      "path": "result.http.x_release",
+      "type": "string"
+    },
+    {
+      "path": "result.methods",
+      "type": "array"
+    },
+    {
+      "path": "result.methods[]",
+      "type": "string"
+    },
+    {
+      "path": "result.notes",
+      "type": "array"
+    },
+    {
+      "path": "result.notes[]",
+      "type": "string"
+    },
+    {
+      "path": "result.polls",
+      "type": "integer"
+    },
+    {
+      "path": "result.repo",
+      "type": "object"
+    },
+    {
+      "path": "result.repo.evidence",
+      "type": "array"
+    },
+    {
+      "path": "result.repo.evidence[]",
+      "type": "string"
+    },
+    {
+      "path": "result.repo.initialised",
+      "type": "boolean"
+    },
+    {
+      "path": "result.repo.is_git",
+      "type": "boolean"
+    },
+    {
+      "path": "result.repo.kind",
+      "type": "string"
+    },
+    {
+      "path": "result.repo.root",
+      "type": "string"
+    },
+    {
+      "path": "result.server",
+      "type": "object|null"
+    },
+    {
+      "path": "result.server.alias",
+      "type": "string"
+    },
+    {
+      "path": "result.server.auto_deploy_active_state",
+      "type": "string"
+    },
+    {
+      "path": "result.server.auto_deploy_result",
+      "type": "string"
+    },
+    {
+      "path": "result.server.held",
+      "type": "string"
+    },
+    {
+      "path": "result.server.last_deploy_line",
+      "type": "string"
+    },
+    {
+      "path": "result.server.last_deploy_outcome",
+      "type": "string"
+    },
+    {
+      "path": "result.server.live_commit",
+      "type": "string"
+    },
+    {
+      "path": "result.server.serving",
+      "type": "boolean"
+    },
+    {
+      "path": "result.serving",
+      "type": "boolean"
+    },
+    {
+      "path": "result.target_commit",
+      "type": "string"
+    },
+    {
+      "path": "result.target_release",
+      "type": "string"
+    },
+    {
+      "path": "result.waited_seconds",
+      "type": "integer"
+    },
+    {
+      "path": "schema_version",
+      "type": "integer"
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+# backbar, the Induction CLI
+
+backbar is the command line for Backbar's servers, apps and static sites. It is
+written first for coding agents. It wraps the scripts each repository already
+carries, so those scripts remain the source of truth, and it gives them one
+stable interface with structured output.
+
+Start with the [Backbar engineering handbook](https://github.com/backbar-dev/engineering) for the shared workflow.
+
+## Getting started
+
+With Git and Go installed, build from source and try the read-only guide.
+
+```sh
+git clone https://github.com/backbar-dev/cli.git
+cd cli
+make build
+./bin/backbar guide engineering
+./bin/backbar guide --dir /path/to/your/checkout
+```
+
+For use across projects, put the resulting `bin/backbar` on your PATH.
+The handbook and guide work independently. The guide reads local repository
+metadata and needs no account, remote service or running server.
+
+## Building
+
+backbar is a single static Go binary. Build it with `make build`, which writes
+`bin/backbar`. `make dist` builds the release binaries for macOS and Linux and
+writes their checksums to `dist/SHA256SUMS`.
+
+The build is reproducible: two builds of the same commit with the same Go
+toolchain are byte-identical, and `make reproducible` checks that.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `backbar guide [topic]` | Prints orientation for the repository it is run in. The security topic sets out the safety rules. |
+| `backbar context` | Shows the project type, its name, the target server and what backbar believes this checkout can do. |
+| `backbar doctor` | Checks the tools on this machine and the commit signing settings. In a server repo, it also checks that the server answers through its admin alias. |
+| `backbar init` | Works out the kind of repository and hands over to its own setup script. |
+| `backbar check` | Runs the repository's own checks: an app's `make ci`, a site's `make check`, or a server repo's file, inventory and Caddy route checks. |
+| `backbar status` | Shows the local state. In a server repo, it also shows the commit the server is running, the last deploy's result and the last conformance check. |
+| `backbar deploy wait` | Waits until the intended release is serving. |
+| `backbar schema commands` | Prints the command catalogue, with every flag, output schema version, error code and exit code. |
+
+Every command takes `--json` and `--dir`. Run `backbar <command> --help` for a
+command's flags.
+
+## Choose your guide
+
+Run `backbar guide` in your checkout. Use `backbar guide engineering` anywhere
+for the shared delivery loop, how to pass a fix between projects and how to
+evaluate removing a check. All topics ship in the binary and work offline.
+
+| Task | Explicit topic after `backbar guide` |
+| --- | --- |
+| Build a Gas app or Block site | `app` or `site` |
+| Maintain a template | `gas` or `block` |
+| Work on brand packs | `label` |
+| Maintain the platform or CLI | `machine`, `circuit`, `interlock` or `induction` |
+| Work on monitoring or demos | `monitor` or `examples` |
+| Operate a server or read the safety rules | `server` or `security` |
+| Start a project or explore topics | `empty` or `overview` |
+
+The default guide recognises known GitHub origins from local Git configuration.
+Other checkouts use their detected project type. On a fork, or when working
+in another role, name the topic explicitly. For example, in Monitor use
+`backbar guide app` for normal app checks. In JSON, `topic` selects the
+reading material and `project_type` still describes the checkout. Guide
+selection never changes what commands can do.
+
+## Working with an agent
+
+The JSON output of every command is an envelope with `schema_version`,
+`command`, `ok`, `result` and `error`. `backbar schema output <command>` lists
+a command's fields and their types. Within a schema version, fields are only
+ever added; a test fails if a promised field disappears or changes type.
+
+An error carries a `code` and three flags. If `retryable` is true, the same
+command may succeed later. If `agent_can_remediate` is true, the agent can fix
+the cause itself. If `human_approval_required` is true, the agent stops and
+asks the owner. The exit code follows from the error code, and the catalogue
+lists both.
+
+backbar never prompts. Each script it runs has its standard input on
+`/dev/null`, and `init` always passes `--yes` to a template's setup script. No
+command has a `--force`, and a refusal stands until its cause has been fixed.
+
+The capabilities `backbar context` reports are advisory. backbar is never the
+enforcement boundary. That boundary is the owner's signing key, the server's
+signature check and the server's own access rules.
+
+## Safety
+
+backbar holds no credentials and never signs a commit. It uses the git, ssh
+and gh sign-ins already set up on the machine, and it runs ssh in batch mode,
+so ssh fails rather than asks for a passphrase.
+
+Everything backbar sends to a server is one of two fixed scripts in
+`internal/remote`. Both read only, and both use `sudo -n` only in front of
+`cat`, `journalctl` and `true`. A test checks every command word in them. If
+sudo would need a password, backbar reports the field as unavailable rather
+than asking.
+
+backbar never edits a `.env` file on a server and never puts a secret on a
+command line. An app's settings are changed with the server repo's
+`scripts/set-app-secret.sh`.
+
+In restricted mode, backbar reads through the server's admin alias, which it
+takes from the inventory's host name with `-admin` added. If that alias is not
+configured, backbar stops and says so. It never tries another name.
+
+## How the commands decide
+
+`deploy wait` in a server repo waits until `/opt/deploy` on the server points
+at the origin's tip, or at `--commit`, and the auto-deploy unit has finished.
+In an app repo, it waits until `--url` answers with an `X-Release` header that
+names HEAD, or `--release`. In a server repo, `--url` with `--release` adds the
+same check. `--timeout 0` checks once without waiting.
+
+`status` reads the origin's tip with `git ls-remote`. With `--offline`, it uses
+the local origin ref instead, and `--local` leaves the server out.
+
+`check` in a server repo runs the scaffold's own copies of
+`check-server-files.sh`, `check-inventory.sh` and `check-generated-sync.sh`,
+as the shared CI does. A check the pinned scaffold does not have yet is
+reported as skipped.
+
+## Testing
+
+`make ci` runs gofmt, go vet, staticcheck, govulncheck, the tests and the
+reproducibility check. Run `make ci` locally before pushing.
+
+The integration tests build fixture repositories in a temporary directory and
+use a fake ssh in `internal/cli/testdata`, which answers from fixture files
+and logs every call. No test touches a real server or the network.

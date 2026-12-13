@@ -1,0 +1,302 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/backbar-dev/cli/internal/errs"
+	"github.com/backbar-dev/cli/internal/remote"
+	"github.com/backbar-dev/cli/internal/repo"
+)
+
+// ServerWait is what deploy wait last read from the server.
+type ServerWait struct {
+	Alias          string `json:"alias"`
+	LiveCommit     string `json:"live_commit"`
+	ActiveState    string `json:"auto_deploy_active_state"`
+	Result         string `json:"auto_deploy_result"`
+	Held           string `json:"held"`
+	LastDeployLine string `json:"last_deploy_line"`
+	LastOutcome    string `json:"last_deploy_outcome"`
+	Serving        bool   `json:"serving"`
+}
+
+// HTTPWait is what deploy wait last read from the app's URL.
+type HTTPWait struct {
+	URL           string `json:"url"`
+	StatusCode    int    `json:"status_code"`
+	ReleaseHeader string `json:"x_release"`
+	Serving       bool   `json:"serving"`
+	Error         string `json:"error"`
+}
+
+// WaitResult is the output of backbar deploy wait.
+type WaitResult struct {
+	Repo          repo.Info   `json:"repo"`
+	TargetCommit  string      `json:"target_commit"`
+	TargetRelease string      `json:"target_release"`
+	Methods       []string    `json:"methods"` // release_tree and/or x_release
+	Server        *ServerWait `json:"server"`
+	HTTP          *HTTPWait   `json:"http"`
+	Polls         int         `json:"polls"`
+	WaitedSeconds int         `json:"waited_seconds"`
+	Serving       bool        `json:"serving"`
+	Notes         []string    `json:"notes"`
+}
+
+type waitOpts struct {
+	alias, branch, commit, url, release string
+	timeout, interval                   time.Duration
+}
+
+func deployCmd(a *app) *cobra.Command {
+	d := &cobra.Command{Use: "deploy", Short: "Deploy-related commands (first release: wait)"}
+	var o waitOpts
+	w := &cobra.Command{
+		Use:   "wait",
+		Short: "Wait until the intended release is serving, by X-Release where the app sends it, otherwise by the release-tree commit",
+		Long: "In a server repo, deploy wait waits until the server's release tree (/opt/deploy) points at the\n" +
+			"intended commit, the origin's tip unless --commit says otherwise, and the auto-deploy unit has\n" +
+			"finished. With --url it also waits until the app answers with X-Release naming --release.\n" +
+			"In an app repo, --url is required, and the release is HEAD's first 12 characters unless\n" +
+			"--release says otherwise. --timeout 0 checks once without waiting.",
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			res, e := runWait(c.Context(), a.dir, o)
+			emit(a, "deploy wait", res, e, func(w io.Writer) { printWait(w, res) })
+			return done(a)
+		},
+	}
+	w.Flags().StringVar(&o.alias, "ssh-alias", "", "the server's admin alias (default: the inventory's host, with -admin in restricted mode)")
+	w.Flags().StringVar(&o.branch, "branch", "main", "the deploy branch")
+	w.Flags().StringVar(&o.commit, "commit", "", "the server repo commit to wait for (default: the origin's tip of --branch)")
+	w.Flags().StringVar(&o.url, "url", "", "an https URL the app answers with X-Release")
+	w.Flags().StringVar(&o.release, "release", "", "the release ID X-Release must name (default in an app repo: HEAD's first 12 characters)")
+	w.Flags().DurationVar(&o.timeout, "timeout", 10*time.Minute, "how long to wait; 0 checks once")
+	w.Flags().DurationVar(&o.interval, "interval", 15*time.Second, "how long between checks")
+	d.AddCommand(w)
+	return d
+}
+
+// releaseMatches compares an X-Release value with the intended release. The
+// header may carry a short commit and the intent a full one, or the reverse.
+func releaseMatches(header, want string) bool {
+	if header == "" || want == "" {
+		return false
+	}
+	if len(header) < 7 || len(want) < 7 {
+		return header == want
+	}
+	return strings.HasPrefix(header, want) || strings.HasPrefix(want, header)
+}
+
+func probeHTTP(ctx context.Context, client *http.Client, u, want string) HTTPWait {
+	h := HTTPWait{URL: u}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		h.Error = err.Error()
+		return h
+	}
+	req.Header.Set("User-Agent", "backbar/"+Version)
+	resp, err := client.Do(req)
+	if err != nil {
+		h.Error = err.Error()
+		return h
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
+	resp.Body.Close()
+	h.StatusCode = resp.StatusCode
+	h.ReleaseHeader = resp.Header.Get("X-Release")
+	h.Serving = releaseMatches(h.ReleaseHeader, want)
+	return h
+}
+
+func parseUnitTime(s string) (time.Time, bool) {
+	for _, layout := range []string{"Mon 2006-01-02 15:04:05 MST", "Mon 2006-01-02 15:04:05 -0700"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Error) {
+	res := WaitResult{Methods: []string{}, Notes: []string{}}
+	info, e := detect(ctx, dir)
+	if e != nil {
+		return res, e
+	}
+	res.Repo = info
+	if o.interval <= 0 {
+		o.interval = 15 * time.Second
+	}
+	if o.url != "" {
+		pu, err := url.Parse(o.url)
+		if err != nil || (pu.Scheme != "https" && pu.Scheme != "http") || pu.Host == "" {
+			return res, errs.New(errs.Usage, "Pass the app's full address, such as https://app.example.org/.", "--url %q is not an http(s) URL", o.url)
+		}
+	}
+
+	var target Target
+	switch info.Kind {
+	case repo.Server:
+		l := readLocal(ctx, info, o.branch, false)
+		res.TargetCommit = l.OriginTip
+		if o.commit != "" {
+			full, ok := git(ctx, info.Root, "rev-parse", "-q", "--verify", o.commit+"^{commit}")
+			if !ok {
+				return res, errs.New(errs.Usage, "Pass a commit this repository has.", "%q is not a commit here", o.commit)
+			}
+			res.TargetCommit = full
+			if l.OriginTip == "" {
+				return res, errs.New(errs.OriginUnreadable, "Check the network and the origin remote, then try again.", "the origin's %s could not be read", o.branch)
+			}
+			if _, ok := git(ctx, info.Root, "merge-base", "--is-ancestor", full, l.OriginTip); !ok {
+				return res, errs.New(errs.CommitNotPushed,
+					"The owner signs and pushes the release; backbar never pushes or signs.",
+					"%s is not on origin/%s", shortSHA(full), o.branch)
+			}
+			if full != l.OriginTip {
+				res.Notes = append(res.Notes, "The origin's tip is ahead of --commit; the server deploys the tip, which includes it.")
+				res.TargetCommit = l.OriginTip
+			}
+		} else if res.TargetCommit == "" {
+			return res, errs.New(errs.OriginUnreadable, "Check the network and the origin remote, then try again.", "the origin's %s could not be read", o.branch)
+		}
+		if l.Head != "" && l.Head != l.OriginTip {
+			if _, ok := git(ctx, info.Root, "merge-base", "--is-ancestor", l.Head, l.OriginTip); !ok {
+				res.Notes = append(res.Notes, "Local HEAD is not on the origin yet, so it is not what the server will deploy.")
+			}
+		}
+		t, te := resolveTarget(ctx, info.Root, o.alias)
+		if te != nil {
+			return res, te
+		}
+		target = t
+		res.Methods = append(res.Methods, "release_tree")
+		res.Server = &ServerWait{Alias: t.Alias}
+		if o.url != "" {
+			if o.release == "" {
+				return res, errs.New(errs.Usage, "In a server repo, --url needs --release, the app's release ID.", "--url without --release")
+			}
+		}
+	case repo.App:
+		if o.url == "" {
+			return res, errs.New(errs.Usage, "Pass --url with an address the app answers itself, such as its /readyz or a public page.", "an app repo needs --url to see the release")
+		}
+		if o.release == "" {
+			head, ok := git(ctx, info.Root, "rev-parse", "-q", "--verify", "HEAD")
+			if !ok {
+				return res, errs.New(errs.Usage, "Commit first, or pass --release.", "the app repo has no HEAD")
+			}
+			o.release = shortSHA(head)
+		}
+	default:
+		if o.url == "" || o.release == "" {
+			return res, errs.New(errs.ReleaseUnverifiable, "Run deploy wait in a server repo, or pass --url and --release.", "a %s directory names no release", info.Kind)
+		}
+	}
+	if o.url != "" {
+		res.Methods = append(res.Methods, "x_release")
+		res.TargetRelease = o.release
+		res.HTTP = &HTTPWait{URL: o.url}
+	}
+
+	client := &http.Client{
+		Timeout:       15 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	start := time.Now()
+	deadline := start.Add(o.timeout)
+	sawHeader := false
+	for {
+		res.Polls++
+		serverOK, httpOK := true, true
+		if res.Server != nil {
+			st, r, ok := remote.Probe(ctx, target.Alias)
+			if !ok {
+				if time.Now().After(deadline) {
+					return finish(&res, start), errs.New(errs.SSHUnreachable, "Try again shortly; do not try other aliases or keys.", "no usable answer from %s: %s", target.Alias, firstLine(r.Output))
+				}
+				serverOK = false
+			} else {
+				sw := res.Server
+				sw.LiveCommit, sw.ActiveState, sw.Result = st.LiveCommit, st.AutoDeploy.ActiveState, st.AutoDeploy.Result
+				sw.Held, sw.LastDeployLine, sw.LastOutcome = st.Held, st.LastDeployLine, st.LastOutcome
+				if !st.ReleaseTree {
+					return finish(&res, start), errs.New(errs.ReleaseUnverifiable,
+						"The server does not deploy from the release tree, so pass --url and --release to verify by X-Release.",
+						"/opt/deploy on %s is not a release-tree link", target.Alias)
+				}
+				if st.Held != "" && st.Held == res.TargetCommit {
+					return finish(&res, start), errs.New(errs.DeployHeld,
+						"An administrator releases the hold with 'sudo vps-release unhold' once the cause is fixed (scaffold docs/15). backbar does not.",
+						"%s is held on the server after a rollback", shortSHA(st.Held))
+				}
+				sw.Serving = st.LiveCommit == res.TargetCommit && st.AutoDeploy.ActiveState != "activating"
+				serverOK = sw.Serving
+				if !sw.Serving && st.AutoDeploy.ActiveState != "activating" && st.AutoDeploy.Result != "" && st.AutoDeploy.Result != "success" {
+					if fin, ok := parseUnitTime(st.AutoDeploy.FinishedAt); ok && fin.After(start) {
+						return finish(&res, start), errs.New(errs.DeployFailed,
+							"Read last_deploy_line, and the alert the server sent. A fix goes out as a new commit, which the owner signs.",
+							"the deploy finished with result %q and %s is not live", st.AutoDeploy.Result, shortSHA(res.TargetCommit))
+					}
+				}
+			}
+		}
+		if res.HTTP != nil {
+			h := probeHTTP(ctx, client, o.url, o.release)
+			if h.ReleaseHeader != "" {
+				sawHeader = true
+			}
+			res.HTTP = &h
+			httpOK = h.Serving
+		}
+		if serverOK && httpOK {
+			res.Serving = true
+			return finish(&res, start), nil
+		}
+		if !time.Now().Add(o.interval).Before(deadline) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return finish(&res, start), errs.New(errs.DeployTimeout, "Run deploy wait again.", "interrupted")
+		case <-time.After(o.interval):
+		}
+	}
+	finish(&res, start)
+	if res.HTTP != nil && !sawHeader && (res.Server == nil || res.Server.Serving) {
+		return res, errs.New(errs.ReleaseUnverifiable,
+			"Point --url at a path the app answers itself (a gateway's sign-in page carries no X-Release), or use a kit release with X-Release.",
+			"%s never answered with X-Release", o.url)
+	}
+	return res, errs.New(errs.DeployTimeout, "Run deploy wait again, or check backbar status for the server's state.",
+		"the intended release was not serving within %s", o.timeout)
+}
+
+func finish(res *WaitResult, start time.Time) WaitResult {
+	res.WaitedSeconds = int(time.Since(start).Seconds())
+	return *res
+}
+
+func printWait(w io.Writer, r WaitResult) {
+	fmt.Fprintf(w, "Waiting for commit %s release %s by %s: serving %v after %d poll(s), %ds\n",
+		shortSHA(r.TargetCommit), r.TargetRelease, strings.Join(r.Methods, " and "), r.Serving, r.Polls, r.WaitedSeconds)
+	if s := r.Server; s != nil {
+		fmt.Fprintf(w, "  server %s: live %s, auto-deploy %s/%s; last deploy line: %s\n", s.Alias, shortSHA(s.LiveCommit), s.ActiveState, s.Result, s.LastDeployLine)
+	}
+	if h := r.HTTP; h != nil {
+		fmt.Fprintf(w, "  %s: HTTP %d, X-Release %q %s\n", h.URL, h.StatusCode, h.ReleaseHeader, h.Error)
+	}
+	for _, n := range r.Notes {
+		fmt.Fprintf(w, "  note: %s\n", n)
+	}
+}
