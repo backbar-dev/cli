@@ -1,4 +1,6 @@
-# Run make ci locally before each push.
+# make ci is what every pull request must pass, and what to run before a
+# push. Vulnerability discovery (make vuln) is separate: CI runs it on main
+# daily and on demand, so a push never starts it.
 
 .PHONY: ci fmt vet staticcheck vuln test build reproducible dist schemas
 
@@ -13,7 +15,7 @@ GOBUILD  := CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "$(LDFLAGS
 STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 
-ci: fmt vet staticcheck vuln test reproducible
+ci: fmt vet staticcheck test reproducible
 
 fmt:
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; echo "Run gofmt -w ." >&2; exit 1; }
