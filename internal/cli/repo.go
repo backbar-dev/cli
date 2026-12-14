@@ -74,7 +74,7 @@ func repoCmd(a *app) *cobra.Command {
 	r := &cobra.Command{Use: "repo", Short: "Repository rules for the engineering loop"}
 	var repoName string
 	var checks []string
-	var dryRun, noChecks bool
+	var dryRun bool
 	p := &cobra.Command{
 		Use:   "protect",
 		Short: "Apply the engineering loop's rules: required checks on main, no direct pushes, squash merges, auto-merge on",
@@ -83,18 +83,12 @@ func repoCmd(a *app) *cobra.Command {
 			"moment they pass. It allows auto-merge, allows only squash merges, deletes merged branches, and\n" +
 			"keeps one ruleset named \"" + rulesetName + "\": no direct pushes, force pushes or deletion of the\n" +
 			"default branch, no bypass, and the --check names reported by GitHub Actions. Run it again to\n" +
-			"change the checks; without --check it keeps the checks already required. A repository with\n" +
-			"nothing to check (prose only) passes --no-checks, and its pull requests merge once opened with\n" +
-			"auto-merge on. It needs an account\n" +
+			"change the checks; without --check it keeps the checks already required. It needs an account\n" +
 			"that administers the repository. Agents then open each pull request ready for review and turn\n" +
 			"auto-merge on (gh pr merge --auto --squash); a draft, or auto-merge turned off, is the stop.",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			if noChecks && len(checks) > 0 {
-				emit(a, "repo protect", RepoProtectResult{Changes: []string{}, RequiredChecks: []string{}}, errs.New(errs.Usage, "Pass either --check or --no-checks.", "--no-checks contradicts --check"), nil)
-				return done(a)
-			}
-			res, e := runRepoProtect(c.Context(), a.dir, repoName, checks, noChecks, dryRun)
+			res, e := runRepoProtect(c.Context(), a.dir, repoName, checks, dryRun)
 			emit(a, "repo protect", res, e, func(w io.Writer) { printRepoProtect(w, res) })
 			return done(a)
 		},
@@ -102,7 +96,6 @@ func repoCmd(a *app) *cobra.Command {
 	p.Flags().StringVar(&repoName, "repo", "", "OWNER/NAME (default: the origin remote's GitHub repository)")
 	p.Flags().StringArrayVar(&checks, "check", nil, "a check that must pass before a merge, as GitHub shows it (for example \"ci / checks\"); repeat for each")
 	p.Flags().BoolVar(&dryRun, "dry-run", false, "report what would change and change nothing")
-	p.Flags().BoolVar(&noChecks, "no-checks", false, "require no checks, for a repository with nothing to check")
 	r.AddCommand(p)
 	return r
 }
@@ -201,9 +194,7 @@ func wantRuleset(checks []string) ruleset {
 		{Type: "deletion"},
 		{Type: "non_fast_forward"},
 		{Type: "pull_request", Parameters: mustRaw(prParams{AllowedMergeMethods: []string{"squash"}})},
-	}
-	if len(sc) > 0 {
-		r.Rules = append(r.Rules, rule{Type: "required_status_checks", Parameters: mustRaw(checksParams{Checks: sc})})
+		{Type: "required_status_checks", Parameters: mustRaw(checksParams{Checks: sc})},
 	}
 	return r
 }
@@ -258,7 +249,7 @@ func hostRefused(err error) *errs.Error {
 	return errs.New(errs.HostRefused, "Run it with an account that administers the repository; do not retry with other credentials.", "%v", err)
 }
 
-func runRepoProtect(ctx context.Context, dir, repoFlag string, checkFlags []string, noChecks, dryRun bool) (RepoProtectResult, *errs.Error) {
+func runRepoProtect(ctx context.Context, dir, repoFlag string, checkFlags []string, dryRun bool) (RepoProtectResult, *errs.Error) {
 	res := RepoProtectResult{DryRun: dryRun, Changes: []string{}, RequiredChecks: []string{}}
 	name, e := resolveRepoName(ctx, dir, repoFlag)
 	if e != nil {
@@ -319,10 +310,10 @@ func runRepoProtect(ctx context.Context, dir, repoFlag string, checkFlags []stri
 	}
 
 	checks := dedupe(checkFlags)
-	if len(checks) == 0 && existing != nil && !noChecks {
+	if len(checks) == 0 && existing != nil {
 		checks = requiredChecks(*existing)
 	}
-	if len(checks) == 0 && !noChecks {
+	if len(checks) == 0 {
 		cands := candidateChecks(ctx, api, name)
 		hint := "Pass each check that must pass before a merge with --check."
 		if len(cands) > 0 {
@@ -336,9 +327,9 @@ func runRepoProtect(ctx context.Context, dir, repoFlag string, checkFlags []stri
 	write := true
 	switch {
 	case existing == nil:
-		res.Changes = append(res.Changes, fmt.Sprintf("ruleset %q: created, requiring %s", rulesetName, describeChecks(checks)))
+		res.Changes = append(res.Changes, fmt.Sprintf("ruleset %q: created, requiring %s", rulesetName, strings.Join(checks, ", ")))
 	case summary(*existing) != summary(want):
-		res.Changes = append(res.Changes, fmt.Sprintf("ruleset %q: updated to require %s", rulesetName, describeChecks(checks)))
+		res.Changes = append(res.Changes, fmt.Sprintf("ruleset %q: updated to require %s", rulesetName, strings.Join(checks, ", ")))
 	default:
 		write = false
 	}
@@ -404,13 +395,6 @@ func candidateChecks(ctx context.Context, api hostAPI, name string) []string {
 		}
 	}
 	return dedupe(out)
-}
-
-func describeChecks(checks []string) string {
-	if len(checks) == 0 {
-		return "no checks"
-	}
-	return strings.Join(checks, ", ")
 }
 
 func dedupe(in []string) []string {
