@@ -65,14 +65,21 @@ check-generated. For a new app, run backbar init --plan first. Use the questions
 to agree on the app's records, contact and time zone. Review scripts/init.sh
 and preview the answers after -- before running setup without --plan.
 
+Try the business rule locally
 Use backbar context --json to find the local commands in result.local_commands.
 Run the prerequisite checks and start the preview. Try a real task with
 fictional data. Save a record, reopen it and check what each role sees.
+For room hire, try a group leaving at 11 am and a second group starting
+at 11.30 am with 45 minutes of setup. Ask whether the 15 minutes of
+overlap matters. Restart the preview and reopen both records.
+
+Choose a host
 After the checks pass, look for the image step in backbar context. In Gas,
 make image builds the container locally. For another container host, read
 docs/STANDALONE.md and confirm how the host will persist the app database
 across container replacements.
 
+Hand over to a Backbar operator
 For a first deployment, read docs/DEPLOYING.md. Agree on the web address,
 roles and outside services with the app owner. For older apps without a
 handover target, follow the app's deployment guide. Otherwise, fill in
@@ -82,15 +89,29 @@ only and leave out their values.
 Once CI passes on main and publishes the image, run make handover with
 Docker or crane available. Check that the digest in handover.json matches
 the image CI published for this commit. If main has moved, run
-IMAGE_DIGEST=sha256:<digest> make handover with the published digest.
+make handover with IMAGE_DIGEST set to the published sha256 digest.
 Ask the owner to review handover.json before giving it and the release
 commit to the platform owner.
 
 The server owner signs the server change that selects the image. From the
 released commit, run the following with the real app address.
-backbar deploy wait --require-2xx --url https://rota.example.com/readyz
+backbar deploy wait --require-2xx --url https://rooms.example.com/readyz
 Check for this commit in X-Release and a successful response together.
-Repeat the original task on the deployed app with approved test data.` + learn + guideFooter,
+Repeat the original task on the deployed app with approved test data.
+
+Update and roll back
+Record the running release and image digest before changing anything.
+Ask the operator to confirm the previous image can read the updated
+database before relying on an image rollback. If compatibility is
+unknown, agree on a recovery plan first. Use the same deployment process
+for the update. Reopen a saved record and check the changed behaviour.
+
+If the operator restores the previous image, verify the expected release
+even when your checkout has moved on. Substitute the actual address and
+previous X-Release value in this example.
+backbar deploy wait --url https://rooms.example.com/readyz --release room-v1 --require-2xx
+Check records saved before and after the update. Switching images does
+not undo database writes.` + learn + guideFooter,
 
 	"site": `Building a Block site
 Read AGENTS.md and docs/CONTENT.md where present. After changing site.yaml,
