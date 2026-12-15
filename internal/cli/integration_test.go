@@ -530,3 +530,37 @@ func TestInitFailureBeforeRename(t *testing.T) {
 		t.Fatal(raw)
 	}
 }
+
+func TestReleaseMatches(t *testing.T) {
+	const full = "abcdef0123456789abcdef0123456789abcdef01"
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"", "", false}, {"v1", "v1", true}, {"club-log", "club-log-update", false},
+		{"20261215", "20261215-rc", false}, {full, full + "-dirty", false},
+		{full[:6], full, false}, {full[:7], full, true}, {full[:12], full, true},
+		{full[:12], "abcdef012346", false},
+	} {
+		if releaseMatches(tc.a, tc.b) != tc.want || releaseMatches(tc.b, tc.a) != tc.want {
+			t.Errorf("matching %q and %q should return %v in either order", tc.a, tc.b, tc.want)
+		}
+	}
+}
+
+func TestDeployWaitNamedRelease(t *testing.T) {
+	dir := appFixture(t, true, "ci:\n\ttrue\n")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Release", "club-log-update")
+	}))
+	defer srv.Close()
+	args := []string{"deploy", "wait", "--dir", dir, "--url", srv.URL, "--timeout", "0", "--release", "club-log"}
+	code, env, raw := cli(t, args...)
+	if code != 4 || errCode(env) != "DEPLOY_TIMEOUT" || get(env, "result", "http", "serving") != false {
+		t.Fatal(raw)
+	}
+	var out bytes.Buffer
+	if code := Main(args, &out, &out); code != 4 || !strings.Contains(out.String(), "club-log-update") || !strings.Contains(out.String(), "serving false") {
+		t.Fatal(out.String())
+	}
+}
