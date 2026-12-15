@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// Run the shared draft corpus offline as part of make ci. The app side of
-// each paired example is valid alone. Only a server sees the other file.
+// Run the shared draft corpus offline as part of make ci. Only a server
+// sees the decisions file. Check the app side of paired examples here.
 func TestMachineExamples(t *testing.T) {
 	b, err := os.ReadFile("testdata/examples.json")
 	if err != nil {
@@ -28,6 +28,18 @@ func TestMachineExamples(t *testing.T) {
 				err = Validate(doc)
 			}
 			switch name {
+			case "invalid/pair-outbound-any-without-grant.backbar.yaml", "invalid/pair-site-max-body-without-grant.backbar.yaml":
+				// These two pinned examples predate Machine's A4 correction.
+				// Verify both the original GET and the corrected app without any grant.
+				if strings.Contains(body, "methods: [GET]") {
+					if err == nil || err.Error() != "a third-party app needs one /** route with methods [any]" {
+						t.Fatalf("expected the A4 diagnostic, got %v", err)
+					}
+					doc, err = Read(strings.NewReader(strings.Replace(body, "methods: [GET]", "methods: [any]", 1)))
+					if err == nil {
+						err = Validate(doc)
+					}
+				}
 			case "invalid/storage-names-a-file.backbar.yaml", "invalid/postgres-backup-without-postgresql.backbar.yaml":
 				// The actual filesystem and database engine cannot be inferred from YAML.
 				t.Skip("requires runtime evidence")
