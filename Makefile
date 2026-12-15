@@ -48,12 +48,15 @@ reproducible:
 	echo "reproducible: $$sa"
 
 # Static binaries for the platforms the owner and the agents use, with checksums.
+PLATFORMS := darwin/arm64 darwin/amd64 linux/amd64 linux/arm64
+ARTIFACTS := $(addprefix backbar-,$(subst /,-,$(PLATFORMS)))
+DIST_DIR ?= dist
 dist:
-	mkdir -p dist
-	for p in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; do \
-	  GOOS=$${p%/*} GOARCH=$${p#*/} $(GOBUILD) -o dist/backbar-$${p%/*}-$${p#*/} ./cmd/backbar || exit 1; \
+	mkdir -p "$(DIST_DIR)"
+	for p in $(PLATFORMS); do \
+	  GOOS=$${p%/*} GOARCH=$${p#*/} $(GOBUILD) -o "$(DIST_DIR)"/backbar-$${p%/*}-$${p#*/} ./cmd/backbar || exit 1; \
 	done
-	cd dist && shasum -a 256 backbar-* > SHA256SUMS
+	cd "$(DIST_DIR)" && shasum -a 256 $(ARTIFACTS) > SHA256SUMS && shasum -a 256 -c SHA256SUMS
 
 # Record a new field in the output schemas. Only additions are allowed; a
 # removal or a type change needs a new schema version.
