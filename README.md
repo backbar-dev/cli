@@ -26,6 +26,45 @@ the three templates. In an empty folder, `backbar init` presents the same
 choices and returns exit 3 for the owner's decision. Both commands expose
 `result.starters` with `--json`. Neither creates files or contacts GitHub.
 
+### From a local example to a working app
+
+You can give Claude these prompts one at a time. The example continues
+the room hire request above. Use your own rules for who gets the room.
+
+**Try a difficult case on your computer**
+
+> One group leaves at 11 am. Another wants to start at 11.30 and needs
+> 45 minutes to set up. Show me when their use of the room overlaps.
+> Ask me how we should handle it before changing either booking.
+> Restart the app and show me both requests again.
+
+The second group needs the room from 10.45 am. If your rule includes
+setup time, you should see a 15-minute clash. Check the saved times
+yourself. This is a useful example to repeat after every update.
+
+**Prepare to share the app**
+
+> Read the app’s deployment guide. Build the container locally and show
+> me where my records will live when the container is replaced. Explain
+> what needs to be published, who will operate the server and what they
+> need from me. Stop before publishing anything.
+
+For Backbar, the app owner and server operator agree on the address and
+roles. After the approved build is published, the app creator gives the
+operator the reviewed `handover.json` and release identifier. On another
+container host, ask the operator to review `docs/STANDALONE.md` in the
+generated app and identify who manages sign-in, storage and backups.
+
+**Check the live app and plan the next change**
+
+> Once the operator has deployed the approved version, confirm which
+> version is running. Repeat the clash example with approved test records.
+> Before the next update, show me how to return to this version and what
+> would happen to bookings made after the update.
+
+Ask the assistant to use `backbar guide app` for the commands. A local
+build alone cannot tell you which version the server is running.
+
 ## Getting started
 
 With Git and Go installed, build from source and try the read-only guide.
