@@ -96,7 +96,7 @@ func repoCmd(a *app) *cobra.Command {
 	p.Flags().StringVar(&repoName, "repo", "", "OWNER/NAME (default: the origin remote's GitHub repository)")
 	p.Flags().StringArrayVar(&checks, "check", nil, "a check that must pass before a merge, as GitHub shows it (for example \"ci / checks\"); repeat for each")
 	p.Flags().BoolVar(&dryRun, "dry-run", false, "report what would change and change nothing")
-	r.AddCommand(p)
+	r.AddCommand(p, healthCmd(a))
 	return r
 }
 
