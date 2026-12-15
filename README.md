@@ -276,7 +276,9 @@ configured, backbar stops and says so. It never tries another name.
 at the origin's tip, or at `--commit`, and the auto-deploy unit has finished.
 In an app repo, it waits until `--url` answers with an `X-Release` header that
 names HEAD, or `--release`. In a server repo, `--url` with `--release` adds the
-same check. `--timeout 0` checks once without waiting.
+same check. Release names must match exactly. For Git commit IDs, either
+side can be abbreviated. The CLI treats values of 7 to 64 hexadecimal
+characters as commit IDs. `--timeout 0` checks once without waiting.
 
 A matching release can still return HTTP 503. To wait for the app to be ready,
 run `backbar deploy wait --require-2xx --url https://rota.example.com/readyz`.

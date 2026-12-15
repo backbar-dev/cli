@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -87,16 +88,16 @@ func deployCmd(a *app) *cobra.Command {
 	return d
 }
 
-// releaseMatches compares an X-Release value with the intended release. The
-// header may carry a short commit and the intent a full one, or the reverse.
+// Git IDs can be abbreviated on either side. Other release names must
+// match exactly, even when one is the prefix of another.
+var commitID = regexp.MustCompile(`^[0-9a-fA-F]{7,64}$`)
+
 func releaseMatches(header, want string) bool {
-	if header == "" || want == "" {
-		return false
+	if header == want {
+		return header != ""
 	}
-	if len(header) < 7 || len(want) < 7 {
-		return header == want
-	}
-	return strings.HasPrefix(header, want) || strings.HasPrefix(want, header)
+	return commitID.MatchString(header) && commitID.MatchString(want) &&
+		(strings.HasPrefix(header, want) || strings.HasPrefix(want, header))
 }
 
 func probeHTTP(ctx context.Context, client *http.Client, u, want string) HTTPWait {
