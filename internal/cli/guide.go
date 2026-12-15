@@ -123,9 +123,11 @@ site.yaml, builds the site and looks for leaks. If the site has not been set up
 yet, preview scripts/init.sh with backbar init --plan -- followed by the
 site options. Omit --plan to run setup.
 
-The server rebuilds the site when a commit reaches its main branch. A new site
-is added to a server by its owner, who pastes the snippet from make snippet
-into the server repo.` + learn + guideFooter,
+Use make serve to preview the site locally. Read docs/DEPLOYING.md with the
+server owner before publishing. Ask whether the server has a site builder
+and, if you want browser editing, an editor service. A fresh Theatre checkout
+includes neither. Run make snippet to print the configuration for the owner.
+Automatic builds on push start once the owner connects the site.` + learn + guideFooter,
 
 	"server": `This is a server repo. Read its CLAUDE.md first, then the scaffold's docs/16,
 which explains how to work on a server safely. Read backbar guide security as
