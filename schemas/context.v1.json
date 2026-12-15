@@ -79,6 +79,26 @@
       "type": "string"
     },
     {
+      "path": "result.local_commands",
+      "type": "array"
+    },
+    {
+      "path": "result.local_commands[]",
+      "type": "object"
+    },
+    {
+      "path": "result.local_commands[].command",
+      "type": "array"
+    },
+    {
+      "path": "result.local_commands[].command[]",
+      "type": "string"
+    },
+    {
+      "path": "result.local_commands[].purpose",
+      "type": "string"
+    },
+    {
       "path": "result.name",
       "type": "string"
     },

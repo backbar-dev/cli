@@ -342,3 +342,38 @@ func TestInitPlanText(t *testing.T) {
 		t.Fatalf("exit %d, stdout %s, stderr %s", code, out.String(), errw.String())
 	}
 }
+
+func TestContextLocalCommands(t *testing.T) {
+	app := appFixture(t, true, ".PHONY: serve\ndoctor:\nrun:\n\ttouch launched\nci:\n")
+	site := t.TempDir()
+	write(t, filepath.Join(site, "site.yaml"), "slug: club\n", 0644)
+	write(t, filepath.Join(site, "hugo.toml"), "", 0644)
+	write(t, filepath.Join(site, "Makefile"), "run:\nserve: hugo-version\ncheck:\n", 0644)
+	for _, tc := range []struct {
+		dir  string
+		want []string
+	}{
+		{app, []string{"doctor", "run", "ci"}},
+		{site, []string{"serve", "check"}},
+		{appFixture(t, true, ".PHONY: run\n# run:\nrun := disabled\n"), nil},
+	} {
+		code, env, raw := cli(t, "context", "--dir", tc.dir)
+		actions, ok := get(env, "result", "local_commands").([]any)
+		if code != 0 || !ok || len(actions) != len(tc.want) {
+			t.Fatal(raw)
+		}
+		var out bytes.Buffer
+		if Main([]string{"context", "--dir", tc.dir}, &out, &out) != 0 {
+			t.Fatal(out.String())
+		}
+		for i, target := range tc.want {
+			args := actions[i].(map[string]any)["command"].([]any)
+			if len(args) != 2 || args[0] != "make" || args[1] != target || !strings.Contains(out.String(), "make "+target) {
+				t.Fatal(raw, out.String())
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(app, "launched")); !os.IsNotExist(err) {
+		t.Fatal("preview ran during discovery")
+	}
+}
