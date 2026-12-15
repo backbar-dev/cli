@@ -2,8 +2,10 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -34,20 +36,23 @@ type InitResult struct {
 }
 
 func initCmd(a *app) *cobra.Command {
-	return &cobra.Command{
-		Use:   "init [-- script flags]",
+	var plan bool
+	cmd := &cobra.Command{
+		Use:   "init [--plan] [-- script flags]",
 		Short: "Detect the repository's kind and hand over to its own setup script",
 		Long: "init works out whether it stands in a server repo, an app, a static site or an empty\n" +
 			"directory, and hands over to that repository's own setup script without reimplementing it:\n" +
 			"an app's or a site's scripts/init.sh (always with --yes, so it never asks a question), or a\n" +
 			"server repo's setup.sh, which only checks and reports the next step. Flags after -- go to\n" +
-			"the script, for example: backbar init -- --name rota --title Rota --data-class none",
+			"the script. Use --plan before -- to preview the arguments without running it.\nExample: backbar init -- --name rota --title Rota --data-class none",
 		RunE: func(c *cobra.Command, args []string) error {
-			res, e := runInit(c.Context(), a.dir, args)
+			res, e := runInit(c.Context(), a.dir, args, plan)
 			emit(a, "init", res, e, func(w io.Writer) { printInit(w, res) })
 			return done(a)
 		},
 	}
+	cmd.Flags().BoolVar(&plan, "plan", false, "Show the setup arguments without running the script or validating its inputs")
+	return cmd
 }
 
 func runStep(ctx context.Context, root, name string, env []string, timeout time.Duration, argv ...string) Step {
@@ -64,7 +69,7 @@ func runStep(ctx context.Context, root, name string, env []string, timeout time.
 	return s
 }
 
-func runInit(ctx context.Context, dir string, passthrough []string) (InitResult, *errs.Error) {
+func runInit(ctx context.Context, dir string, passthrough []string, plan bool) (InitResult, *errs.Error) {
 	res := InitResult{Action: "none", Next: []string{}}
 	info, e := detect(ctx, dir)
 	if e != nil {
@@ -75,6 +80,13 @@ func runInit(ctx context.Context, dir string, passthrough []string) (InitResult,
 		if p == "--force" {
 			return res, errs.New(errs.Usage, "backbar has no --force, and passes none to a script.", "--force is not accepted")
 		}
+	}
+
+	// Keep the preview and execution on the same path through script selection.
+	preview := func(argv []string) (InitResult, *errs.Error) {
+		res.Step = &Step{Name: filepath.Base(argv[1]), Command: argv, Status: "skipped", Output: []string{}, Note: "Preview only. No script ran."}
+		res.Next = []string{"Review the arguments, then omit --plan to run setup."}
+		return res, nil
 	}
 
 	switch info.Kind {
@@ -95,6 +107,9 @@ func runInit(ctx context.Context, dir string, passthrough []string) (InitResult,
 			return res, errs.New(errs.InitHandoffMissing, "Update the copy from its template, or ask the owner.", "scripts/init.sh is missing")
 		}
 		argv := append([]string{"bash", "scripts/init.sh", "--yes"}, passthrough...)
+		if plan {
+			return preview(argv)
+		}
 		s := runStep(ctx, info.Root, "init.sh", nil, 20*time.Minute, argv...)
 		res.Step, res.Action = &s, "handed_over"
 		if s.Status != "passed" {
@@ -117,6 +132,9 @@ func runInit(ctx context.Context, dir string, passthrough []string) (InitResult,
 				"neither scaffold/scripts/server/setup.sh nor scripts/setup.sh exists")
 		}
 		argv := append([]string{"bash", script}, passthrough...)
+		if plan {
+			return preview(argv)
+		}
 		s := runStep(ctx, info.Root, "setup.sh", []string{"SERVER_ROOT=" + info.Root}, 10*time.Minute, argv...)
 		res.Step, res.Action = &s, "handed_over"
 		switch s.ExitCode {
@@ -138,7 +156,10 @@ func runInit(ctx context.Context, dir string, passthrough []string) (InitResult,
 
 func printInit(w io.Writer, r InitResult) {
 	fmt.Fprintf(w, "Repository: %s (%s), action: %s\n", tilde(r.Repo.Root), r.Repo.Kind, r.Action)
-	if r.Step != nil {
+	if r.Step != nil && r.Step.Status == "skipped" {
+		args, _ := json.Marshal(r.Step.Command)
+		fmt.Fprintf(w, "Planned arguments (no script ran): %s\n", args)
+	} else if r.Step != nil {
 		fmt.Fprintf(w, "Ran: %s (exit %d)\n", strings.Join(r.Step.Command, " "), r.Step.ExitCode)
 		for _, l := range r.Step.Output {
 			fmt.Fprintf(w, "  | %s\n", l)

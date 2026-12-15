@@ -62,7 +62,8 @@ Run backbar check before every commit. It runs the app's own checks: make ci
 where the Makefile has it, and otherwise make test, make lint and make
 check-generated. If the app has not been set up yet, backbar init hands over
 to scripts/init.sh; pass the answers after --, for example
-backbar init -- --name rota --title Rota --data-class none.
+backbar init --plan -- --name rota --title Rota --data-class none.
+Review the planned arguments. Omit --plan to run setup.
 
 The app's CI publishes its image when a commit reaches main. The app goes live
 when the server repo's owner signs a commit that names the new image. Once
@@ -76,7 +77,8 @@ For template work see backbar guide block. For packs see backbar guide label.
 
 Run backbar check before every commit. It runs make check, which validates
 site.yaml, builds the site and looks for leaks. If the site has not been set up
-yet, backbar init hands over to scripts/init.sh; pass the answers after --.
+yet, preview scripts/init.sh with backbar init --plan -- followed by the
+site options. Omit --plan to run setup.
 
 The server rebuilds the site when a commit reaches its main branch. A new site
 is added to a server by its owner, who pastes the snippet from make snippet
@@ -91,8 +93,8 @@ and it checks that the server answers through its admin alias. backbar status
 shows the commit the server is running against the origin's tip, the last
 deploy's result and the last conformance check. backbar check runs the
 server-files check, the inventory check and the Caddy route drift check before
-a commit. backbar init runs setup.sh, which only checks and names the next
-step.
+a commit. Preview the selected setup.sh with backbar init --plan. Run
+backbar init for its checklist.
 
 A server deploys only signed commits that reach main. An agent prepares the
 change and the owner signs and pushes it. Once it is pushed, backbar deploy
