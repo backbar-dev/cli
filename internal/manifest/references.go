@@ -43,8 +43,9 @@ func checkReferences(doc map[string]any) error {
 		}
 		path := route["path"].(string)
 		for j, other := range routes[:i] {
-			prev := other.(map[string]any)["path"].(string)
-			if ambiguous(path, prev) {
+			prior := other.(map[string]any)
+			prev := prior["path"].(string)
+			if ambiguous(routePattern(path, who), routePattern(prev, prior["who"].(string))) {
 				return fmt.Errorf("routes[%d].path overlaps routes[%d].path without either containing the other", i, j)
 			}
 		}
@@ -61,6 +62,20 @@ func checkReferences(doc map[string]any) error {
 				return fmt.Errorf("routes[%d] repeats %s %s from routes[%d]", i, op.method, op.path, prev)
 			}
 			seen[op] = i
+		}
+	}
+	// Check after indexing so the result is independent of declaration order.
+	for i, item := range routes {
+		route := item.(map[string]any)
+		path := route["path"].(string)
+		post, ok := seen[operation{path, "POST"}]
+		if !ok || post != i {
+			continue
+		}
+		for _, method := range []string{"PUT", "PATCH", "DELETE"} {
+			if other, ok := seen[operation{path, method}]; ok && routes[other].(map[string]any)["who"] != route["who"] {
+				return fmt.Errorf("routes[%d].who for %s must match POST in routes[%d]", other, method, i)
+			}
 		}
 	}
 	names := map[string]bool{}

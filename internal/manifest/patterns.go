@@ -2,9 +2,18 @@ package manifest
 
 import "strings"
 
+type pattern struct {
+	path string
+	role bool
+}
+
+func routePattern(path, who string) pattern {
+	return pattern{path, who != "public" && who != "webhook" && who != "platform"}
+}
+
 // ambiguous reports whether two patterns intersect without either containing
 // the other. A final ** permits any remaining length, including zero.
-func ambiguous(a, b string) bool {
+func ambiguous(a, b pattern) bool {
 	split := func(path string) ([]string, bool) {
 		path, tail := strings.CutSuffix(path, "/**")
 		if path == "" || path == "/" {
@@ -12,16 +21,24 @@ func ambiguous(a, b string) bool {
 		}
 		return strings.Split(path[1:], "/"), tail
 	}
-	x, xt := split(a)
-	y, yt := split(b)
+	x, xt := split(a.path)
+	y, yt := split(b.path)
 	if len(x) < len(y) && !xt || len(y) < len(x) && !yt {
 		return false
 	}
 	xContains := len(x) <= len(y) && (xt || !yt)
 	yContains := len(y) <= len(x) && (yt || !xt)
 	for i := 0; i < min(len(x), len(y)); i++ {
-		xy, yx := covers(x[i], y[i]), covers(y[i], x[i])
-		if !xy && !yx {
+		// The schema restricts patterns to ASCII. Fold only for comparisons involving a role.
+		if a.role || b.role {
+			x[i], y[i] = strings.ToLower(x[i]), strings.ToLower(y[i])
+		}
+		left := segmentOf(x[i], a.role, !xt && i == len(x)-1)
+		right := segmentOf(y[i], b.role, !yt && i == len(y)-1)
+		xy, yx := left.covers(right), right.covers(left)
+		// A literal with optional format extensions can intersect a suffix
+		// wildcard even when neither contains the other.
+		if !xy && !yx && !(left.format && right.suffix || right.format && left.suffix) {
 			return false
 		}
 		xContains = xContains && xy
@@ -30,6 +47,28 @@ func ambiguous(a, b string) bool {
 	return !xContains && !yContains
 }
 
-func covers(pattern, other string) bool {
-	return pattern == "*" || pattern == other || strings.HasPrefix(pattern, "*.") && strings.HasSuffix(other, pattern[1:])
+type segment struct {
+	text           string
+	format, suffix bool
+}
+
+func segmentOf(value string, role, final bool) segment {
+	suffix := strings.HasPrefix(value, "*.")
+	return segment{value, role && final && value != "*" && !suffix, suffix}
+}
+
+func (s segment) covers(other segment) bool {
+	if s.text == "*" {
+		return true
+	}
+	if s.suffix {
+		return !other.format && strings.HasSuffix(other.text, s.text[1:])
+	}
+	if other.suffix || other.text == "*" {
+		return false
+	}
+	if s.format {
+		return s.text == other.text || strings.HasPrefix(other.text, s.text+".")
+	}
+	return !other.format && s.text == other.text
 }
