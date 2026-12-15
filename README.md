@@ -25,6 +25,17 @@ metadata and needs no account, remote service or running server.
 
 ## Building
 
+Run `make doctor` before building. This checks the local Go version, Git,
+gofmt and shasum without downloading tools. It writes `doctor.json` in the
+checkout. If Go is missing or differs from the version in `go.mod`, install
+the pinned toolchain with mise or use your own matching Go installation.
+
+```sh
+mise install
+mise exec -- make doctor
+mise exec -- make ci
+```
+
 backbar is a single static Go binary. Build it with `make build`, which writes
 `bin/backbar`. `make dist` builds the release binaries for macOS and Linux and
 writes their checksums to `dist/SHA256SUMS`.
