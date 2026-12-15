@@ -2,7 +2,7 @@
 # push. Vulnerability discovery (make vuln) is separate: CI runs it on main
 # daily and on demand, so a push never starts it.
 
-.PHONY: ci fmt vet staticcheck vuln test build reproducible dist schemas
+.PHONY: ci doctor fmt vet staticcheck vuln test build reproducible dist schemas
 
 MODULE   := github.com/backbar-dev/cli
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -16,6 +16,9 @@ STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 
 ci: fmt vet staticcheck test reproducible
+
+doctor:
+	@bash scripts/doctor.sh
 
 fmt:
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; echo "Run gofmt -w ." >&2; exit 1; }
