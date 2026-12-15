@@ -13,10 +13,11 @@ import (
 
 // GuideResult is the output of backbar guide.
 type GuideResult struct {
-	Topic       string   `json:"topic"`
-	ProjectType string   `json:"project_type"`
-	Topics      []string `json:"topics"`
-	Text        string   `json:"text"`
+	Starters    []Starter `json:"starters"`
+	Topic       string    `json:"topic"`
+	ProjectType string    `json:"project_type"`
+	Topics      []string  `json:"topics"`
+	Text        string    `json:"text"`
 }
 
 const guideFooter = `
@@ -113,10 +114,7 @@ A server deploys only signed commits that reach main. An agent prepares the
 change and the owner signs and pushes it. Once it is pushed, backbar deploy
 wait waits until the release tree points at the new commit.` + learn + guideFooter,
 
-	"empty": `This directory is empty. A person chooses the template and creates the
-repository from it: the app template for a Go app, the site template for a
-static site, or the server template for a new server. Once the repository has
-been cloned here, run backbar init and backbar guide again.` + guideFooter,
+	"empty": startingGuide() + guideFooter,
 
 	"security": `backbar holds no credentials. It uses the git, ssh and gh sign-ins already set
 up on this machine, and it runs ssh in batch mode, so ssh fails rather than
@@ -162,7 +160,7 @@ func guideCmd(a *app) *cobra.Command {
 		Example:   "  backbar guide engineering\n  backbar guide label\n  backbar guide security",
 		Args:      cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			res := GuideResult{Topics: guideTopics(), ProjectType: "unknown"}
+			res := GuideResult{Starters: []Starter{}, Topics: guideTopics(), ProjectType: "unknown"}
 			info, err := detect(c.Context(), a.dir)
 			if err == nil {
 				res.ProjectType = projectType(info.Kind)
@@ -183,6 +181,9 @@ func guideCmd(a *app) *cobra.Command {
 			}
 			text, ok := guides[res.Topic]
 			res.Text = text
+			if res.Topic == "empty" {
+				res.Starters = starters
+			}
 			if !ok {
 				emit(a, "guide", res, errs.New(errs.Usage, fmt.Sprintf("The topics are: %v.", guideTopics()), "there is no guide topic %q", res.Topic), nil)
 				return done(a)

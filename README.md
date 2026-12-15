@@ -7,6 +7,25 @@ stable interface with structured output.
 
 Start with the [Backbar engineering handbook](https://github.com/backbar-dev/engineering) for the shared workflow.
 
+## Start with a task
+
+If you have an idea for an app, you can start by giving Claude this prompt.
+
+> Read the README and AGENTS.md at https://github.com/backbar-dev/gas.
+> Our club hires out a room. Ask me what should happen when two groups
+> want it at the same time. Help me create my own copy and show me a local
+> example. I want to save both requests and reopen them. Use fictional
+> data and keep the example on my computer.
+
+Replace the club example with one decision you make in your own work.
+For a handbook or other site, start with https://github.com/backbar-dev/block.
+When you need a server, start with https://github.com/backbar-dev/theatre.
+
+With Induction installed, run `backbar guide empty` anywhere to compare
+the three templates. In an empty folder, `backbar init` presents the same
+choices and returns exit 3 for the owner's decision. Both commands expose
+`result.starters` with `--json`. Neither creates files or contacts GitHub.
+
 ## Getting started
 
 With Git and Go installed, build from source and try the read-only guide.

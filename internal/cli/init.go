@@ -29,6 +29,7 @@ type Step struct {
 
 // InitResult is the output of backbar init.
 type InitResult struct {
+	Starters  []Starter       `json:"starters"`
 	Checklist *SetupChecklist `json:"checklist"`
 	Repo      repo.Info       `json:"repo"`
 	Action    string          `json:"action"` // none, handed_over or needs_person
@@ -72,7 +73,7 @@ func runStep(ctx context.Context, root, name string, env []string, timeout time.
 }
 
 func runInit(ctx context.Context, dir string, passthrough []string, plan, checklist bool) (InitResult, *errs.Error) {
-	res := InitResult{Action: "none", Next: []string{}}
+	res := InitResult{Starters: []Starter{}, Action: "none", Next: []string{}}
 	info, e := detect(ctx, dir)
 	if e != nil {
 		return res, e
@@ -97,11 +98,9 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 	switch info.Kind {
 	case repo.Empty:
 		res.Action = "needs_person"
-		res.Next = []string{
-			"A person chooses the template and creates the repository from it on GitHub: the app template for a Go app, the static site template for a site, or the server template for a new server.",
-			"Once the repository exists, clone it here and run backbar init again.",
-		}
-		return res, errs.New(errs.EmptyRepo, "Ask the owner which template to start from; creating a repository is their decision.", "the directory is empty, so there is nothing to hand over to yet")
+		res.Starters = starters
+		res.Next = startingSteps()
+		return res, errs.New(errs.EmptyRepo, "The owner chooses the template and creates the repository.", "this folder is empty")
 
 	case repo.App, repo.Static:
 		if info.Initialised {
@@ -166,6 +165,10 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 }
 
 func printInit(w io.Writer, r InitResult) {
+	if len(r.Starters) > 0 {
+		fmt.Fprintln(w, strings.Join(r.Next, "\n\n"))
+		return
+	}
 	fmt.Fprintf(w, "Repository: %s (%s), action: %s\n", tilde(r.Repo.Root), r.Repo.Kind, r.Action)
 	if r.Step != nil && r.Step.Status == "skipped" {
 		args, _ := json.Marshal(r.Step.Command)
