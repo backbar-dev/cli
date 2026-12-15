@@ -100,6 +100,8 @@ func BuildCatalogue(root *cobra.Command) Catalogue {
 // OutputShape is the shape of a command's whole JSON envelope.
 func OutputShape(path string) ([]shape.Field, bool) {
 	switch path {
+	case "find":
+		return shape.Of(Envelope[FindResult]{}), true
 	case "guide":
 		return shape.Of(Envelope[GuideResult]{}), true
 	case "context":
