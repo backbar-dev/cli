@@ -404,3 +404,40 @@ func TestDoctorVersionFailures(t *testing.T) {
 		t.Fatal("project target unexpectedly ran")
 	}
 }
+
+func TestCheckServerRequiresAnExecutedCheck(t *testing.T) {
+	dir := serverFixture(t, "")
+	scripts := filepath.Join(dir, "scaffold", "scripts", "server")
+	saved := filepath.Join(dir, "saved")
+	if err := os.Rename(scripts, saved); err != nil {
+		t.Fatal(err)
+	}
+	code, env, raw := cli(t, "check", "--dir", dir)
+	if code != 1 || errCode(env) != "CHECKS_FAILED" || get(env, "result", "passed") != false || len(get(env, "result", "steps").([]any)) != 3 {
+		t.Fatalf("all skipped: %d %s", code, raw)
+	}
+	var out, errw bytes.Buffer
+	code = Main([]string{"check", "--dir", dir}, &out, &errw)
+	if code != 1 || !strings.Contains(errw.String(), "no server checks ran") {
+		t.Fatalf("%d %s %s", code, out.String(), errw.String())
+	}
+
+	write(t, filepath.Join(scripts, "check-server-files.sh"), "echo ran\n", 0755)
+	code, env, raw = cli(t, "check", "--dir", dir)
+	if code != 0 || get(env, "result", "passed") != true || strings.Count(raw, "\"skipped\"") != 2 {
+		t.Fatalf("partial: %d %s", code, raw)
+	}
+}
+
+func TestCheckAppRecognisesSharedRule(t *testing.T) {
+	dir := appFixture(t, true, "verify ci: # note := ignored\n\t@echo ci-ran\ntest:\n\t@echo test-ran\n")
+	code, _, raw := cli(t, "check", "--dir", dir)
+	if code != 0 || !strings.Contains(raw, "ci-ran") || strings.Contains(raw, "test-ran") {
+		t.Fatalf("%d %s", code, raw)
+	}
+	dir = appFixture(t, true, "ci := value\ntest:\n\t@echo test-ran\n")
+	code, _, raw = cli(t, "check", "--dir", dir)
+	if code != 0 || !strings.Contains(raw, "test-ran") {
+		t.Fatalf("%d %s", code, raw)
+	}
+}

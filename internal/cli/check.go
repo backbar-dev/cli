@@ -37,7 +37,7 @@ func checkCmd(a *app) *cobra.Command {
 	}
 }
 
-var makeTarget = regexp.MustCompile(`^([A-Za-z0-9_.-]+)\s*:`)
+var makeTarget = regexp.MustCompile(`^([A-Za-z0-9_.-]+(?:[ \t]+[A-Za-z0-9_.-]+)*)\s*:+([^:=]|$)`)
 
 // makeTargets lists the targets a Makefile defines at the start of a line.
 func makeTargets(root string) map[string]bool {
@@ -49,8 +49,10 @@ func makeTargets(root string) map[string]bool {
 	defer f.Close()
 	s := bufio.NewScanner(f)
 	for s.Scan() {
-		if m := makeTarget.FindStringSubmatch(s.Text()); m != nil && !strings.Contains(s.Text(), ":=") {
-			out[m[1]] = true
+		if m := makeTarget.FindStringSubmatch(s.Text()); m != nil {
+			for _, name := range strings.Fields(m[1]) {
+				out[name] = true
+			}
 		}
 	}
 	return out
@@ -123,20 +125,22 @@ func runCheck(ctx context.Context, dir string) (CheckResult, *errs.Error) {
 	if len(planned) == 0 {
 		return res, errs.New(errs.WrongRepoKind, "The Makefile defines none of the targets backbar runs (ci; or test, lint and check-generated; or check).", "no checks found")
 	}
-	res.Passed = true
+	ran := 0
 	for _, p := range planned {
 		if p.skip != "" {
 			res.Steps = append(res.Steps, Step{Name: p.name, Command: []string{}, Status: "skipped", ExitCode: 0, Output: []string{}, Note: p.skip})
 			continue
 		}
 		s := runStep(ctx, info.Root, p.name, env, 30*time.Minute, p.argv...)
-		if s.Status != "passed" {
-			res.Passed = false
-		}
+		ran++
 		res.Steps = append(res.Steps, s)
 	}
+	if ran == 0 {
+		return res, errs.New(errs.ChecksFailed, "Check that the scaffold submodule is present and includes the check scripts listed above.", "no server checks ran")
+	}
+	res.Passed = countStatus(res.Steps, "passed") == ran
 	if !res.Passed {
-		return res, errs.New(errs.ChecksFailed, "Read each failed step's output_tail, fix the cause and run backbar check again.", "%d of %d check(s) failed", countStatus(res.Steps, "failed"), len(res.Steps))
+		return res, errs.New(errs.ChecksFailed, "Read each failed step's output_tail, fix the cause and run backbar check again.", "%d of %d check(s) failed", countStatus(res.Steps, "failed"), ran)
 	}
 	return res, nil
 }

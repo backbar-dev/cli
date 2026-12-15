@@ -274,7 +274,8 @@ the local origin ref instead, and `--local` leaves the server out.
 `check` in a server repo runs the scaffold's own copies of
 `check-server-files.sh`, `check-inventory.sh` and `check-generated-sync.sh`,
 as the shared CI does. A check the pinned scaffold does not have yet is
-reported as skipped.
+reported as skipped. If every script is missing, the command exits 1 with
+`CHECKS_FAILED` and `passed: false`.
 
 ## Testing
 
