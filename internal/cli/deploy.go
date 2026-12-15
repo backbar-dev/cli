@@ -52,6 +52,7 @@ type WaitResult struct {
 }
 
 type waitOpts struct {
+	require2xx                          bool
 	alias, branch, commit, url, release string
 	timeout, interval                   time.Duration
 }
@@ -79,6 +80,7 @@ func deployCmd(a *app) *cobra.Command {
 	w.Flags().StringVar(&o.commit, "commit", "", "the server repo commit to wait for (default: the origin's tip of --branch)")
 	w.Flags().StringVar(&o.url, "url", "", "an https URL the app answers with X-Release")
 	w.Flags().StringVar(&o.release, "release", "", "the release ID X-Release must name (default in an app repo: HEAD's first 12 characters)")
+	w.Flags().BoolVar(&o.require2xx, "require-2xx", false, "also require a successful HTTP response from --url in the same poll as X-Release")
 	w.Flags().DurationVar(&o.timeout, "timeout", 10*time.Minute, "how long to wait; 0 checks once")
 	w.Flags().DurationVar(&o.interval, "interval", 15*time.Second, "how long between checks")
 	d.AddCommand(w)
@@ -134,6 +136,9 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 		return res, e
 	}
 	res.Repo = info
+	if o.require2xx && o.url == "" {
+		return res, errs.New(errs.Usage, "Pass --url pointing at the app readiness endpoint.", "--require-2xx needs --url")
+	}
 	if o.interval <= 0 {
 		o.interval = 15 * time.Second
 	}
@@ -205,6 +210,9 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 	}
 	if o.url != "" {
 		res.Methods = append(res.Methods, "x_release")
+		if o.require2xx {
+			res.Methods = append(res.Methods, "http_2xx")
+		}
 		res.TargetRelease = o.release
 		res.HTTP = &HTTPWait{URL: o.url}
 	}
@@ -253,6 +261,9 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 		}
 		if res.HTTP != nil {
 			h := probeHTTP(ctx, client, o.url, o.release)
+			if o.require2xx && (h.StatusCode < 200 || h.StatusCode >= 300) {
+				h.Serving = false
+			}
 			if h.ReleaseHeader != "" {
 				sawHeader = true
 			}

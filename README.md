@@ -268,6 +268,13 @@ In an app repo, it waits until `--url` answers with an `X-Release` header that
 names HEAD, or `--release`. In a server repo, `--url` with `--release` adds the
 same check. `--timeout 0` checks once without waiting.
 
+A matching release can still return HTTP 503. To wait for the app to be ready,
+run `backbar deploy wait --require-2xx --url https://rota.example.com/readyz`.
+This requires a matching release and HTTP 200–299 in the same response.
+The JSON result lists `http_2xx` in `methods` and shows the last HTTP status
+in `http.status_code`. A matching release that stays unavailable exits 4
+(`DEPLOY_TIMEOUT`). Without the flag only the release header matters for HTTP.
+
 `status` reads the origin's tip with `git ls-remote`. With `--offline`, it uses
 the local origin ref instead, and `--local` leaves the server out.
 

@@ -69,16 +69,23 @@ Use backbar context --json to find the local commands in result.local_commands.
 Run the prerequisite checks and start the preview. Try a real task with
 fictional data. Save a record, reopen it and check what each role sees.
 
-For a first deployment, read docs/DEPLOYING.md. Ask the app owner who
-should have each role and where the app should live. Draft a short note
-for the platform owner with the repository URL, requested web address,
-role assignments and setting names from deploy/apps/<name>/.env.example.
-Leave out all values. Ask the owner to review the note before sending it.
+For a first deployment, read docs/DEPLOYING.md. Agree on the web address,
+roles and outside services with the app owner. For older apps without a
+handover target, follow the app's deployment guide. Otherwise, fill in
+handover.answers.yaml with the owner. Replace every TODO. Use setting names
+only and leave out their values.
 
-When CI publishes the image, give the platform owner the release commit.
+Once CI passes on main and publishes the image, run make handover with
+Docker or crane available. Check that the digest in handover.json matches
+the image CI published for this commit. If main has moved, run
+IMAGE_DIGEST=sha256:<digest> make handover with the published digest.
+Ask the owner to review handover.json before giving it and the release
+commit to the platform owner.
+
 The server owner signs the server change that selects the image. From the
-released commit, run backbar deploy wait --url https://rota.example.com/readyz
-with the real app address. It checks for this commit in X-Release.
+released commit, run the following with the real app address.
+backbar deploy wait --require-2xx --url https://rota.example.com/readyz
+Check for this commit in X-Release and a successful response together.
 Repeat the original task on the deployed app with approved test data.` + learn + guideFooter,
 
 	"site": `Building a Block site

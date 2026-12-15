@@ -441,3 +441,54 @@ func TestCheckAppRecognisesSharedRule(t *testing.T) {
 		t.Fatalf("%d %s", code, raw)
 	}
 }
+
+func TestDeployWaitReadiness(t *testing.T) {
+	dir := appFixture(t, true, "ci:\n\ttrue\n")
+	head := run(t, dir, "git", "rev-parse", "HEAD")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Release", head[:12])
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	args := []string{"deploy", "wait", "--dir", dir, "--url", srv.URL, "--timeout", "0"}
+	if code, _, raw := cli(t, args...); code != 0 {
+		t.Fatalf("release only: %s", raw)
+	}
+	args = append(args, "--require-2xx")
+	code, env, raw := cli(t, args...)
+	if code != 4 || errCode(env) != "DEPLOY_TIMEOUT" || get(env, "result", "http", "serving") != false || get(env, "result", "serving") != false || !strings.Contains(raw, "http_2xx") {
+		t.Fatalf("%d %s", code, raw)
+	}
+	var out, errw bytes.Buffer
+	if code := Main(args, &out, &errw); code != 4 || !strings.Contains(out.String(), "HTTP 503") {
+		t.Fatalf("%d %s %s", code, out.String(), errw.String())
+	}
+	if code, _, raw := cli(t, "deploy", "wait", "--dir", dir, "--require-2xx"); code != 2 {
+		t.Fatalf("missing URL: %d %s", code, raw)
+	}
+}
+
+func TestDeployWaitReadinessSamePoll(t *testing.T) {
+	dir := appFixture(t, true, "ci:\n\ttrue\n")
+	head := run(t, dir, "git", "rev-parse", "HEAD")
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("X-Release", head[:12])
+		switch calls {
+		case 1:
+			w.WriteHeader(503)
+		case 2:
+			w.Header().Set("X-Release", "000000000000")
+		case 3:
+			w.WriteHeader(302)
+		default:
+			w.WriteHeader(204)
+		}
+	}))
+	defer srv.Close()
+	code, env, raw := cli(t, "deploy", "wait", "--dir", dir, "--url", srv.URL, "--require-2xx", "--interval", "10ms", "--timeout", "5s")
+	if code != 0 || get(env, "result", "polls") != float64(4) || get(env, "result", "http", "status_code") != float64(204) {
+		t.Fatalf("%d %s", code, raw)
+	}
+}
