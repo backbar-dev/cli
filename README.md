@@ -197,10 +197,15 @@ or a checkout of the wrong kind.
 ## Preview setup
 
 Run `backbar init --plan --json` from a checkout to see which setup script
-would run. Include the intended arguments after `--`.
+would run. For a new app or site, use the questions in `result.next` to
+collect the owner's choices. Check the local script for supported flags
+and defaults. The CLI supplies `--yes`, so setup will not pause to ask
+for missing information. Put your answers after `--` and preview again.
+
+This partial example shows how to pass a title containing spaces.
 
 ```sh
-backbar init --plan --json -- --name rota --title "Club rota" --data-class none
+backbar init --plan --json -- --name rota --title "Club rota"
 ```
 
 Read `result.repo.root` and `result.step.command` as the working directory

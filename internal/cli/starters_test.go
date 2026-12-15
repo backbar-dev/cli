@@ -58,3 +58,23 @@ func TestStarterChoiceIsOnlyGuidance(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupGuidanceMatchesProject(t *testing.T) {
+	site := t.TempDir()
+	write(t, site+"/site.yaml", "slug: example-site\n", 0644)
+	write(t, site+"/hugo.toml", "", 0644)
+	write(t, site+"/scripts/init.sh", "exit 9\n", 0755)
+	for _, tc := range []struct{ dir, want, avoid string }{
+		{appFixture(t, false, ""), "--contact-email", "--cms"},
+		{site, "--cms", "--data-class"},
+	} {
+		code, env, raw := cli(t, "init", "--dir", tc.dir, "--plan")
+		if code != 0 || get(env, "result", "step", "status") != "skipped" || !strings.Contains(raw, tc.want) || strings.Contains(raw, tc.avoid) || !strings.Contains(raw, "--codeowner") {
+			t.Fatal(raw)
+		}
+		var out bytes.Buffer
+		if Main([]string{"init", "--plan", "--dir", tc.dir}, &out, &out) != 0 || !strings.Contains(out.String(), tc.want) || !strings.Contains(out.String(), "will not ask questions") {
+			t.Fatal(out.String())
+		}
+	}
+}

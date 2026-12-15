@@ -61,10 +61,9 @@ work see backbar guide gas. For shared styling see backbar guide label.
 
 Run backbar check before every commit. It runs the app's own checks: make ci
 where the Makefile has it, and otherwise make test, make lint and make
-check-generated. If the app has not been set up yet, backbar init hands over
-to scripts/init.sh; pass the answers after --, for example
-backbar init --plan -- --name rota --title Rota --data-class none.
-Review the planned arguments. Omit --plan to run setup.
+check-generated. For a new app, run backbar init --plan first. Use the questions
+to agree on the app's records, contact and time zone. Review scripts/init.sh
+and preview the answers after -- before running setup without --plan.
 
 Use backbar context --json to find the local commands in result.local_commands.
 Run the prerequisite checks and start the preview. Try a real task with
