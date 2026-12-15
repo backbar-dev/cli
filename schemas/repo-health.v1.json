@@ -1,0 +1,126 @@
+{
+  "command": "repo health",
+  "schema_version": 1,
+  "fields": [
+    {
+      "path": "backbar_version",
+      "type": "string"
+    },
+    {
+      "path": "command",
+      "type": "string"
+    },
+    {
+      "path": "error",
+      "type": "object|null"
+    },
+    {
+      "path": "error.agent_can_remediate",
+      "type": "boolean"
+    },
+    {
+      "path": "error.code",
+      "type": "string"
+    },
+    {
+      "path": "error.exit_code",
+      "type": "integer"
+    },
+    {
+      "path": "error.human_approval_required",
+      "type": "boolean"
+    },
+    {
+      "path": "error.message",
+      "type": "string"
+    },
+    {
+      "path": "error.remediation",
+      "type": "string"
+    },
+    {
+      "path": "error.retryable",
+      "type": "boolean"
+    },
+    {
+      "path": "ok",
+      "type": "boolean"
+    },
+    {
+      "path": "result",
+      "type": "object"
+    },
+    {
+      "path": "result.repositories",
+      "type": "array"
+    },
+    {
+      "path": "result.repositories[]",
+      "type": "object"
+    },
+    {
+      "path": "result.repositories[].failures",
+      "type": "array"
+    },
+    {
+      "path": "result.repositories[].failures[]",
+      "type": "object"
+    },
+    {
+      "path": "result.repositories[].failures[].since",
+      "type": "string"
+    },
+    {
+      "path": "result.repositories[].failures[].url",
+      "type": "string"
+    },
+    {
+      "path": "result.repositories[].failures[].workflow",
+      "type": "string"
+    },
+    {
+      "path": "result.repositories[].green_without_auto_merge",
+      "type": "array"
+    },
+    {
+      "path": "result.repositories[].green_without_auto_merge[]",
+      "type": "integer"
+    },
+    {
+      "path": "result.repositories[].median_seconds",
+      "type": "number"
+    },
+    {
+      "path": "result.repositories[].merged",
+      "type": "integer"
+    },
+    {
+      "path": "result.repositories[].old_drafts",
+      "type": "array"
+    },
+    {
+      "path": "result.repositories[].old_drafts[]",
+      "type": "integer"
+    },
+    {
+      "path": "result.repositories[].repository",
+      "type": "string"
+    },
+    {
+      "path": "result.repositories[].skipped_ci",
+      "type": "array"
+    },
+    {
+      "path": "result.repositories[].skipped_ci[]",
+      "type": "integer"
+    },
+    {
+      "path": "result.since",
+      "type": "string"
+    },
+    {
+      "path": "schema_version",
+      "type": "integer"
+    }
+  ]
+}

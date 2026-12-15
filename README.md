@@ -43,10 +43,26 @@ toolchain are byte-identical, and `make reproducible` checks that.
 | `backbar check` | Runs the repository's own checks: an app's `make ci`, a site's `make check`, or a server repo's file, inventory and Caddy route checks. |
 | `backbar status` | Shows the local state. In a server repo, it also shows the commit the server is running, the last deploy's result and the last conformance check. |
 | `backbar deploy wait` | Waits until the intended release is serving. |
+| `backbar repo health` | Reports merge times, workflow failures and pull requests needing attention. |
 | `backbar schema commands` | Prints the command catalogue, with every flag, output schema version, error code and exit code. |
 
 Every command takes `--json` and `--dir`. Run `backbar <command> --help` for a
 command's flags.
+
+## Check repository health
+
+Run `backbar repo health` in a checkout, or specify `--repo OWNER/NAME`.
+For an organisation, try `backbar repo health --org acme --window 168h --json`.
+The command uses your signed-in GitHub CLI to read visible repositories,
+pull requests and Actions. It makes no changes.
+
+The window defaults to 48 hours and covers merges only. Median time runs
+from opening to merging. Ignore the zero median when the merge count is zero.
+For each active workflow the report follows consecutive failed completed
+runs on main back to the first failure. It lists open pull requests with
+successful checks and no auto-merge, drafts opened over two days ago and
+titles or descriptions containing `[skip ci]`. A green draft can appear
+in both lists. Check intentional holds before acting on a result.
 
 ## Choose your guide
 
