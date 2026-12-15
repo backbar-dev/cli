@@ -24,6 +24,7 @@ func checkReferences(doc map[string]any) error {
 	type operation struct{ path, method string }
 	seen := map[operation]int{}
 	routes := doc["routes"].([]any)
+	hasWholeSite := false
 	for i, item := range routes {
 		route := item.(map[string]any)
 		who := route["who"].(string)
@@ -58,6 +59,9 @@ func checkReferences(doc map[string]any) error {
 			if len(methods) > 1 {
 				return fmt.Errorf("routes[%d].methods repeats a method covered by any", i)
 			}
+			if path == "/**" {
+				hasWholeSite = true
+			}
 			methods = []any{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 		}
 		for _, m := range methods {
@@ -67,6 +71,12 @@ func checkReferences(doc map[string]any) error {
 			}
 			seen[op] = i
 		}
+	}
+	// Only site-wide fields identify third-party declarations here.
+	thirdParty := doc["login"] == "own" || doc["browser"] == "own" ||
+		doc["outbound"] == "any" || doc["websocket"] == true || doc["max_body"] != nil
+	if thirdParty && !hasWholeSite {
+		return fmt.Errorf("a third-party app needs one /** route with methods [any]")
 	}
 	// Check after indexing so the result is independent of declaration order.
 	for i, item := range routes {

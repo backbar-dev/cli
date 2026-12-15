@@ -22,6 +22,12 @@ func TestLintWithoutToolchain(t *testing.T) {
 		{"duplicate", minimal + "title: More\n", "line 7", 1},
 		{"typo", minimal + "titel: More\n", "titel", 1},
 		{"memory unit", minimal + "resources: {memory: 96}\n", "/resources/memory", 1},
+		{"small ceiling", minimal + "resources: {memory: 15m}\n", "resources.memory must be at least 16m", 1},
+		{"minimum ceiling", minimal + "resources: {memory: 16m}\n", "draft", 0},
+		{"partial site", minimal + "login: own\n", "a third-party app needs one /** route with methods [any]", 1},
+		{"whole site", strings.Replace(minimal, "path: /, methods: [GET]", "path: /**, methods: [any]", 1) + "login: own\n", "draft", 0},
+		{"small service", minimal + "services: [{name: worker, image: app, memory: 1m}]\n", "services[0].memory must be at least 16m", 1},
+		{"partial methods", strings.Replace(minimal, "path: /,", "path: /**,", 1) + "browser: own\n", "a third-party app needs one /** route with methods [any]", 1},
 		{"wrong port", strings.Replace(minimal, "8000", "70000", 1), "port", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
