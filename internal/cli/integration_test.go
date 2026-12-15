@@ -377,3 +377,30 @@ func TestContextLocalCommands(t *testing.T) {
 		t.Fatal("preview ran during discovery")
 	}
 }
+
+func TestDoctorVersionFailures(t *testing.T) {
+	dir := appFixture(t, true, "doctor:\n\ttouch executed\n")
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "go"), "#!/bin/sh\necho fixture-failed-output >&2\nexit 1\n", 0755)
+	write(t, filepath.Join(bin, "docker"), "#!/bin/sh\nexit 0\n", 0755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	code, env, raw := cli(t, "doctor", "--local", "--dir", dir)
+	if code != 1 || errCode(env) != "DOCTOR_FAILED" || strings.Contains(raw, "fixture-failed-output") {
+		t.Fatal(raw)
+	}
+	checks := map[string]string{}
+	for _, entry := range get(env, "result", "checks").([]any) {
+		c := entry.(map[string]any)
+		checks[c["name"].(string)] = c["status"].(string)
+	}
+	if checks["tool:go"] != "fail" || checks["tool:docker"] != "warn" || checks["project:doctor"] != "skip" {
+		t.Fatal(raw)
+	}
+	var out bytes.Buffer
+	if Main([]string{"doctor", "--local", "--dir", dir}, &out, &out) != 1 || !strings.Contains(out.String(), "Run make doctor") || !strings.Contains(out.String(), "Run go version") {
+		t.Fatal(out.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "executed")); !os.IsNotExist(err) {
+		t.Fatal("project target unexpectedly ran")
+	}
+}
