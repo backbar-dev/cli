@@ -136,6 +136,7 @@ version and platform.
 | `backbar context` | Shows the project type, its name, the target server and what backbar believes this checkout can do. |
 | `backbar doctor` | Checks the tools on this machine and the commit signing settings. In a server repo, it also checks that the server answers through its admin alias. |
 | `backbar init` | Works out the kind of repository and hands over to its own setup script. |
+| `backbar lint` | Checks the app’s `backbar.yaml` against the draft schema and local references. Runs offline without Git, Go or a Makefile. |
 | `backbar check` | Runs the repository's own checks: an app's `make ci`, a site's `make check`, or a server repo's file, inventory and Caddy route checks. |
 | `backbar status` | Shows the local state. In a server repo, it also shows the commit the server is running, the last deploy's result and the last conformance check. |
 | `backbar deploy wait` | Waits until the intended release is serving. |
@@ -144,6 +145,21 @@ version and platform.
 
 Every command takes `--json` and `--dir`. Run `backbar <command> --help` for a
 command's flags.
+
+## Check an app declaration offline
+
+Run `backbar lint --dir ./my-app` from a parent directory or `backbar lint`
+inside the app. The only file it reads there is `backbar.yaml`. You can call
+it from `make ci` without starting the build again.
+
+A pass means the file matches the draft schema and its local references
+agree. The server still needs to check its grants and the actual workloads.
+A path alone cannot tell you whether a directory exists or which database
+a service runs.
+
+For automation use `backbar lint --json`. Look for `result.draft` and
+`result.passed`. Exit 0 means the offline checks passed. Exit 1 means the
+file is missing, unreadable or invalid. Fix the reported problem and rerun.
 
 ## Check repository health
 
