@@ -1,0 +1,126 @@
+{
+  "command": "find",
+  "schema_version": 1,
+  "fields": [
+    {
+      "path": "backbar_version",
+      "type": "string"
+    },
+    {
+      "path": "command",
+      "type": "string"
+    },
+    {
+      "path": "error",
+      "type": "object|null"
+    },
+    {
+      "path": "error.agent_can_remediate",
+      "type": "boolean"
+    },
+    {
+      "path": "error.code",
+      "type": "string"
+    },
+    {
+      "path": "error.exit_code",
+      "type": "integer"
+    },
+    {
+      "path": "error.human_approval_required",
+      "type": "boolean"
+    },
+    {
+      "path": "error.message",
+      "type": "string"
+    },
+    {
+      "path": "error.remediation",
+      "type": "string"
+    },
+    {
+      "path": "error.retryable",
+      "type": "boolean"
+    },
+    {
+      "path": "ok",
+      "type": "boolean"
+    },
+    {
+      "path": "result",
+      "type": "object"
+    },
+    {
+      "path": "result.matches",
+      "type": "array"
+    },
+    {
+      "path": "result.matches[]",
+      "type": "object"
+    },
+    {
+      "path": "result.matches[].id",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].kind",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].score",
+      "type": "number"
+    },
+    {
+      "path": "result.matches[].source",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].status",
+      "type": "object"
+    },
+    {
+      "path": "result.matches[].status.date",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].status.decision",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].status.deployed",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].status.implementation",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].status.status",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].status.verification",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].text",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].title",
+      "type": "string"
+    },
+    {
+      "path": "result.note",
+      "type": "string"
+    },
+    {
+      "path": "result.query",
+      "type": "string"
+    },
+    {
+      "path": "schema_version",
+      "type": "integer"
+    }
+  ]
+}

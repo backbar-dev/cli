@@ -38,6 +38,7 @@ type spec struct {
 
 // specs lists every command with output. The order is the catalogue's order.
 var specs = []spec{
+	{path: "find", schemaVersion: 1, result: FindResult{}, writes: "nothing"},
 	{path: "guide", schemaVersion: 1, result: GuideResult{}, writes: "nothing"},
 	{path: "context", schemaVersion: 1, result: ContextResult{}, readsRemote: false, writes: "nothing"},
 	{path: "doctor", schemaVersion: 1, result: DoctorResult{}, readsRemote: true, writes: "nothing"},
@@ -124,7 +125,7 @@ func NewRoot(out, errw io.Writer) (*cobra.Command, *app) {
 	})
 	root.CompletionOptions.DisableDefaultCmd = true
 
-	root.AddCommand(guideCmd(a), contextCmd(a), doctorCmd(a), initCmd(a), checkCmd(a), statusCmd(a), deployCmd(a), repoCmd(a), schemaCmd(a, root), versionCmd(a))
+	root.AddCommand(findCmd(a), guideCmd(a), contextCmd(a), doctorCmd(a), initCmd(a), checkCmd(a), statusCmd(a), deployCmd(a), repoCmd(a), schemaCmd(a, root), versionCmd(a))
 	return root, a
 }
 

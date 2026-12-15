@@ -72,6 +72,7 @@ version and platform.
 | Command | What it does |
 |---|---|
 | `backbar guide [topic]` | Prints orientation for the repository it is run in. The security topic sets out the safety rules. |
+| `backbar find WORDS...` | Searches the local feature register for existing work. |
 | `backbar context` | Shows the project type, its name, the target server and what backbar believes this checkout can do. |
 | `backbar doctor` | Checks the tools on this machine and the commit signing settings. In a server repo, it also checks that the server answers through its admin alias. |
 | `backbar init` | Works out the kind of repository and hands over to its own setup script. |
@@ -121,6 +122,26 @@ in another role, name the topic explicitly. For example, in Monitor use
 `backbar guide app` for normal app checks. In JSON, `topic` selects the
 reading material and `project_type` still describes the checkout. Guide
 selection never changes what commands can do.
+
+## Feature search
+
+Before adding a feature, ask your agent to search the repository’s register.
+In a Label checkout, for example, `backbar find dashboard` shows the
+shared dashboard presentation and points to its source. Implementation,
+verification and deployment are separate facts.
+
+The command uses Circuit’s `kitregister` on PATH. To install the tested version,
+run `go install github.com/backbar-dev/circuit/cmd/kitregister@v0.34.0`
+and put the Go binary directory on PATH. The search itself works offline.
+
+```sh
+backbar find --dir /path/to/label --limit 3 --json dashboard
+```
+
+Read `result.matches` in relevance order. An empty list is a successful
+search (exit 0). Check the code too. Exit 2 means missing search words,
+an invalid limit or a checkout without `capabilities.yaml`. Exit 5 means
+the tool is missing or could not return complete results.
 
 ## Find the local development commands
 
