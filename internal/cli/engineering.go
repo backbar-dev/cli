@@ -34,9 +34,16 @@ agent. Keep required review scoped to the change. Cite the actual rule or
 observed failure when blocked. Prefer removing the decision or using an
 existing feature before adding checks, services or standing instructions.
 
-After required pre-push checks, push your eligible branch. Open a ready PR
-when the work can land. Use the configured automatic merge path. Take other
-ready work while waiting. Reuse valid evidence. Distinguish a merge, a
+After required pre-push checks, push your eligible branch. For routine
+changes, open a ready PR and enable the configured automatic merge in the
+same step. On GitHub run gh pr merge <number> --auto --squash. CI decides
+when it lands. Skip routine review requests. Preserve explicit holds and
+required reviews for changes covered by the charter.
+
+A wait applies only to the work that depends on it. Record the dependency
+and the event that clears it once. Keep independent work ready, even on
+the same product. Before stopping, check each remaining goal for a task
+you can complete now. Reuse valid evidence. Distinguish a merge, a
 release, installation and successful use. Check one affected consumer.`
 
 const learn = `
