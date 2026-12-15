@@ -167,7 +167,10 @@ the tool is missing or could not return complete results.
 Ask your agent to run `backbar context --json` in an app or site checkout.
 Read `result.local_commands` in order. Each entry gives a purpose and an
 argument array to run from `result.repo.root`. For example, a Gas app can
-offer `make doctor`, `make run` and `make ci`. A Block site can offer
+offer `make doctor`, `make run`, `make ci` and `make image`. Without `ci`,
+each available check appears separately in the order `backbar check` runs
+it (`test`, `lint`, `check-generated`). The optional `image` step builds a
+local container image. Publishing is a separate step. A Block site can offer
 `make doctor`, `make serve` and `make check`. Run checks in a separate
 terminal while the preview is running.
 
