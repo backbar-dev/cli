@@ -171,6 +171,30 @@
       "type": "string"
     },
     {
+      "path": "result.starters",
+      "type": "array"
+    },
+    {
+      "path": "result.starters[]",
+      "type": "object"
+    },
+    {
+      "path": "result.starters[].name",
+      "type": "string"
+    },
+    {
+      "path": "result.starters[].project_type",
+      "type": "string"
+    },
+    {
+      "path": "result.starters[].purpose",
+      "type": "string"
+    },
+    {
+      "path": "result.starters[].url",
+      "type": "string"
+    },
+    {
       "path": "result.step",
       "type": "object|null"
     },
