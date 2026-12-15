@@ -78,3 +78,23 @@ func TestSetupGuidanceMatchesProject(t *testing.T) {
 		}
 	}
 }
+
+func TestNewServerGuide(t *testing.T) {
+	const link = "https://github.com/backbar-dev/theatre/blob/main/SETTING-UP.md"
+	dir := t.TempDir()
+	for _, args := range [][]string{{"guide", "empty"}, {"init"}, {"guide", "server"}} {
+		args = append(args, "--dir", dir)
+		_, env, raw := cli(t, args...)
+		var out bytes.Buffer
+		Main(args, &out, &out)
+		if !strings.Contains(raw, link) || !strings.Contains(out.String(), link) {
+			t.Fatal(args, raw, out.String())
+		}
+		if args[1] == "server" {
+			before, after, ok := strings.Cut(get(env, "result", "text").(string), link)
+			if !ok || strings.Contains(before, "backbar doctor") || !strings.Contains(after, "backbar doctor") {
+				t.Fatal(raw)
+			}
+		}
+	}
+}

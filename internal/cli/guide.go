@@ -133,7 +133,9 @@ Automatic builds on push start once the owner connects the site.` + learn + guid
 which explains how to work on a server safely. Read backbar guide security as
 well.
 
-Run backbar doctor first. It checks this machine's tools and signing settings,
+` + newServerGuide + `
+
+Already running a server? Run backbar doctor first. It checks this machine's tools and signing settings,
 and it checks that the server answers through its admin alias. backbar status
 shows the commit the server is running against the origin's tip, the last
 deploy's result and the last conformance check. backbar check runs the
