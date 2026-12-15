@@ -344,16 +344,17 @@ func TestInitPlanText(t *testing.T) {
 }
 
 func TestContextLocalCommands(t *testing.T) {
-	app := appFixture(t, true, ".PHONY: serve\ndoctor:\nrun:\n\ttouch launched\nci:\n")
+	app := appFixture(t, true, ".PHONY: serve\ndoctor:\nrun:\n\ttouch launched\nci:\ntest:\nimage:\n\ttouch launched\n")
 	site := t.TempDir()
 	write(t, filepath.Join(site, "site.yaml"), "slug: club\n", 0644)
 	write(t, filepath.Join(site, "hugo.toml"), "", 0644)
-	write(t, filepath.Join(site, "Makefile"), "run:\nserve: hugo-version\ncheck:\n", 0644)
+	write(t, filepath.Join(site, "Makefile"), "run:\nserve: hugo-version\ncheck:\nimage:\n", 0644)
 	for _, tc := range []struct {
 		dir  string
 		want []string
 	}{
-		{app, []string{"doctor", "run", "ci"}},
+		{app, []string{"doctor", "run", "ci", "image"}},
+		{appFixture(t, true, "lint test:\ncheck-generated:\nimage:\n"), []string{"test", "lint", "check-generated", "image"}},
 		{site, []string{"serve", "check"}},
 		{appFixture(t, true, ".PHONY: run\n# run:\nrun := disabled\n"), nil},
 	} {
@@ -374,7 +375,7 @@ func TestContextLocalCommands(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(app, "launched")); !os.IsNotExist(err) {
-		t.Fatal("preview ran during discovery")
+		t.Fatal("preview or image build ran during discovery")
 	}
 }
 

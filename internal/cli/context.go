@@ -42,10 +42,14 @@ func localCommands(info repo.Info) []LocalCommand {
 	add("prerequisites", "doctor")
 	if info.Kind == repo.App {
 		add("preview", "run")
-		add("check", "ci")
 	} else {
 		add("preview", "serve")
-		add("check", "check")
+	}
+	for _, target := range checkTargets(info.Kind, targets) {
+		add("check", target)
+	}
+	if info.Kind == repo.App {
+		add("image", "image")
 	}
 	return commands
 }

@@ -68,6 +68,10 @@ and preview the answers after -- before running setup without --plan.
 Use backbar context --json to find the local commands in result.local_commands.
 Run the prerequisite checks and start the preview. Try a real task with
 fictional data. Save a record, reopen it and check what each role sees.
+After the checks pass, look for the image step in backbar context. In Gas,
+make image builds the container locally. For another container host, read
+docs/STANDALONE.md and confirm how the host will persist the app database
+across container replacements.
 
 For a first deployment, read docs/DEPLOYING.md. Agree on the web address,
 roles and outside services with the app owner. For older apps without a

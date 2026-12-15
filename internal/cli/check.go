@@ -58,6 +58,23 @@ func makeTargets(root string) map[string]bool {
 	return out
 }
 
+// checkTargets keeps context and check in agreement about which rules run.
+func checkTargets(kind repo.Kind, targets map[string]bool) []string {
+	candidates := []string{"test", "lint", "check-generated"}
+	if kind == repo.Static {
+		candidates = []string{"check"}
+	} else if targets["ci"] {
+		return []string{"ci"}
+	}
+	var selected []string
+	for _, name := range candidates {
+		if targets[name] {
+			selected = append(selected, name)
+		}
+	}
+	return selected
+}
+
 type plannedStep struct {
 	name string
 	argv []string
@@ -104,20 +121,9 @@ func runCheck(ctx context.Context, dir string) (CheckResult, *errs.Error) {
 	case repo.Server:
 		planned = serverSteps(info.Root)
 		env = []string{"SERVER_ROOT=" + info.Root}
-	case repo.App:
-		t := makeTargets(info.Root)
-		if t["ci"] {
-			planned = []plannedStep{{name: "make ci", argv: []string{"make", "ci"}}}
-		} else {
-			for _, x := range []string{"test", "lint", "check-generated"} {
-				if t[x] {
-					planned = append(planned, plannedStep{name: "make " + x, argv: []string{"make", x}})
-				}
-			}
-		}
-	case repo.Static:
-		if makeTargets(info.Root)["check"] {
-			planned = []plannedStep{{name: "make check", argv: []string{"make", "check"}}}
+	case repo.App, repo.Static:
+		for _, target := range checkTargets(info.Kind, makeTargets(info.Root)) {
+			planned = append(planned, plannedStep{name: "make " + target, argv: []string{"make", target}})
 		}
 	default:
 		return res, errs.New(errs.WrongRepoKind, "Run backbar check in a server repo, an app or a static site.", "a %s directory has no checks to run", info.Kind)
