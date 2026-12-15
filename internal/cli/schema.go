@@ -110,6 +110,8 @@ func OutputShape(path string) ([]shape.Field, bool) {
 		return shape.Of(Envelope[DoctorResult]{}), true
 	case "init":
 		return shape.Of(Envelope[InitResult]{}), true
+	case "lint":
+		return shape.Of(Envelope[LintResult]{}), true
 	case "check":
 		return shape.Of(Envelope[CheckResult]{}), true
 	case "repo health":

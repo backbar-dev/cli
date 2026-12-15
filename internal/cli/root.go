@@ -43,6 +43,7 @@ var specs = []spec{
 	{path: "context", schemaVersion: 1, result: ContextResult{}, readsRemote: false, writes: "nothing"},
 	{path: "doctor", schemaVersion: 1, result: DoctorResult{}, readsRemote: true, writes: "nothing"},
 	{path: "init", schemaVersion: 1, result: InitResult{}, runsScripts: true, writes: "the repository's own setup script writes inside the repository; backbar writes nothing"},
+	{path: "lint", schemaVersion: 1, result: LintResult{}, writes: "nothing"},
 	{path: "check", schemaVersion: 1, result: CheckResult{}, runsScripts: true, writes: "only what the repository's own checks write (an app's check-generated regenerates files)"},
 	{path: "status", schemaVersion: 1, result: StatusResult{}, readsRemote: true, writes: "nothing"},
 	{path: "deploy wait", schemaVersion: 1, result: WaitResult{}, readsRemote: true, writes: "nothing"},
@@ -125,7 +126,7 @@ func NewRoot(out, errw io.Writer) (*cobra.Command, *app) {
 	})
 	root.CompletionOptions.DisableDefaultCmd = true
 
-	root.AddCommand(findCmd(a), guideCmd(a), contextCmd(a), doctorCmd(a), initCmd(a), checkCmd(a), statusCmd(a), deployCmd(a), repoCmd(a), schemaCmd(a, root), versionCmd(a))
+	root.AddCommand(findCmd(a), guideCmd(a), contextCmd(a), doctorCmd(a), initCmd(a), lintCmd(a), checkCmd(a), statusCmd(a), deployCmd(a), repoCmd(a), schemaCmd(a, root), versionCmd(a))
 	return root, a
 }
 
