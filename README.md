@@ -122,6 +122,19 @@ in another role, name the topic explicitly. For example, in Monitor use
 reading material and `project_type` still describes the checkout. Guide
 selection never changes what commands can do.
 
+## Find the local development commands
+
+Ask your agent to run `backbar context --json` in an app or site checkout.
+Read `result.local_commands` in order. Each entry gives a purpose and an
+argument array to run from `result.repo.root`. For example, a Gas app can
+offer `make doctor`, `make run` and `make ci`. A Block site can offer
+`make doctor`, `make serve` and `make check`. Run checks in a separate
+terminal while the preview is running.
+
+Context reads the Makefile without running it. It reports only these
+recognised targets declared directly in that file. If a step is absent,
+consult the repository guide before choosing a command.
+
 ## Preview setup
 
 Run `backbar init --plan --json` from a checkout to see which setup script

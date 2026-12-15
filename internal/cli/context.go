@@ -22,16 +22,45 @@ type Capability struct {
 	Basis    string `json:"basis"`
 }
 
+// LocalCommand describes a declared target relative to Repo.Root.
+type LocalCommand struct {
+	Purpose string   `json:"purpose"`
+	Command []string `json:"command"`
+}
+
+func localCommands(info repo.Info) []LocalCommand {
+	commands := []LocalCommand{}
+	if info.Kind != repo.App && info.Kind != repo.Static {
+		return commands
+	}
+	targets := makeTargets(info.Root)
+	add := func(purpose, target string) {
+		if targets[target] {
+			commands = append(commands, LocalCommand{Purpose: purpose, Command: []string{"make", target}})
+		}
+	}
+	add("prerequisites", "doctor")
+	if info.Kind == repo.App {
+		add("preview", "run")
+		add("check", "ci")
+	} else {
+		add("preview", "serve")
+		add("check", "check")
+	}
+	return commands
+}
+
 // ContextResult is the output of backbar context.
 type ContextResult struct {
-	Repo         repo.Info    `json:"repo"`
-	ProjectType  string       `json:"project_type"` // server, app, site, empty or unknown
-	Name         string       `json:"name"`
-	TargetServer *Target      `json:"target_server"`
-	SigningKey   bool         `json:"signing_key_configured"`
-	Capabilities []Capability `json:"capabilities"`
-	Advisory     bool         `json:"advisory"`
-	AdvisoryNote string       `json:"advisory_note"`
+	Repo          repo.Info      `json:"repo"`
+	ProjectType   string         `json:"project_type"` // server, app, site, empty or unknown
+	Name          string         `json:"name"`
+	TargetServer  *Target        `json:"target_server"`
+	SigningKey    bool           `json:"signing_key_configured"`
+	LocalCommands []LocalCommand `json:"local_commands"`
+	Capabilities  []Capability   `json:"capabilities"`
+	Advisory      bool           `json:"advisory"`
+	AdvisoryNote  string         `json:"advisory_note"`
 }
 
 const advisoryNote = "These capabilities are backbar's belief from the repository's kind, the signing settings and the SSH configuration. They are advisory only: the enforcement boundary is the owner's signing key, the server's signature check and its access rules, never this CLI."
@@ -66,12 +95,13 @@ func signingConfigured(ctx context.Context, dir string) bool {
 }
 
 func readContext(ctx context.Context, dir, aliasFlag string) (ContextResult, error) {
-	res := ContextResult{Capabilities: []Capability{}, Advisory: true, AdvisoryNote: advisoryNote}
+	res := ContextResult{LocalCommands: []LocalCommand{}, Capabilities: []Capability{}, Advisory: true, AdvisoryNote: advisoryNote}
 	info, e := detect(ctx, dir)
 	if e != nil {
 		return res, e
 	}
 	res.Repo, res.ProjectType = info, projectType(info.Kind)
+	res.LocalCommands = localCommands(info)
 	res.SigningKey = info.IsGit && signingConfigured(ctx, info.Root)
 	_, hasRemote := git(ctx, info.Root, "remote", "get-url", "origin")
 	hasRemote = hasRemote && info.IsGit
@@ -133,6 +163,9 @@ func printContext(w io.Writer, r ContextResult) {
 	fmt.Fprintf(w, "Project: %s %s (%s)\n", r.ProjectType, r.Name, tilde(r.Repo.Root))
 	if r.TargetServer != nil {
 		fmt.Fprintf(w, "Target server: %s through %s (configured: %v)\n", r.TargetServer.Host, r.TargetServer.Alias, r.TargetServer.Configured)
+	}
+	for _, step := range r.LocalCommands {
+		fmt.Fprintf(w, "  Local %-15s %s\n", step.Purpose, strings.Join(step.Command, " "))
 	}
 	for _, c := range r.Capabilities {
 		fmt.Fprintf(w, "  %-22s %-5v %s\n", c.Name, c.Believed, c.Basis)
