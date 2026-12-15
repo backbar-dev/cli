@@ -156,6 +156,25 @@ Context reads the Makefile without running it. It reports only these
 recognised targets declared directly in that file. If a step is absent,
 consult the repository guide before choosing a command.
 
+## Read the server setup checklist
+
+In a server checkout, run `backbar init --checklist --json` to see every
+step from Machine’s `setup.sh --json`. Use `--plan` to preview the call
+without running the script. Omit the outer `--json` for a readable list.
+This option takes no script arguments and never runs suggested commands.
+
+On exit 3, match `result.checklist.next` to an ID in
+`result.checklist.steps`. Read the missing items and the linked instructions.
+If the next step is marked `blocked-on-human`, the CLI returns
+`INIT_PENDING` and explains why the owner is needed. For `todo`, it returns
+`INIT_TODO`. The checklist grants no additional permissions.
+
+Exit 0 means the checklist is complete, or that a preview succeeded.
+Provisioning stays with the owner. Exit 1 means setup failed or the
+scaffold did not return a consistent schema 1 checklist. Use plain
+`backbar init` for older scaffolds. Exit 2 means incorrect arguments
+or a checkout of the wrong kind.
+
 ## Preview setup
 
 Run `backbar init --plan --json` from a checkout to see which setup script

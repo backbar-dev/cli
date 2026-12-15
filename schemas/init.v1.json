@@ -55,6 +55,86 @@
       "type": "string"
     },
     {
+      "path": "result.checklist",
+      "type": "object|null"
+    },
+    {
+      "path": "result.checklist.complete",
+      "type": "boolean"
+    },
+    {
+      "path": "result.checklist.next",
+      "type": "string|null"
+    },
+    {
+      "path": "result.checklist.pending",
+      "type": "integer"
+    },
+    {
+      "path": "result.checklist.repo",
+      "type": "string"
+    },
+    {
+      "path": "result.checklist.schema",
+      "type": "integer"
+    },
+    {
+      "path": "result.checklist.steps",
+      "type": "array"
+    },
+    {
+      "path": "result.checklist.steps[]",
+      "type": "object"
+    },
+    {
+      "path": "result.checklist.steps[].human",
+      "type": "boolean"
+    },
+    {
+      "path": "result.checklist.steps[].id",
+      "type": "string"
+    },
+    {
+      "path": "result.checklist.steps[].missing",
+      "type": "array"
+    },
+    {
+      "path": "result.checklist.steps[].missing[]",
+      "type": "string"
+    },
+    {
+      "path": "result.checklist.steps[].remediation",
+      "type": "object"
+    },
+    {
+      "path": "result.checklist.steps[].remediation.command",
+      "type": "string|null"
+    },
+    {
+      "path": "result.checklist.steps[].remediation.doc",
+      "type": "string"
+    },
+    {
+      "path": "result.checklist.steps[].state",
+      "type": "string"
+    },
+    {
+      "path": "result.checklist.steps[].title",
+      "type": "string"
+    },
+    {
+      "path": "result.checklist.steps[].why",
+      "type": "string|null"
+    },
+    {
+      "path": "result.checklist.then",
+      "type": "array"
+    },
+    {
+      "path": "result.checklist.then[]",
+      "type": "string"
+    },
+    {
       "path": "result.next",
       "type": "array"
     },

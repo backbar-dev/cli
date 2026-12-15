@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -42,13 +43,14 @@ func (r Result) Tail(n int) []string {
 
 // Opts adjusts one run.
 type Opts struct {
+	Stdout  io.Writer // optional separate destination for structured output
 	Dir     string
 	Env     []string // added to the current environment
 	Timeout time.Duration
 	Stdin   string // fed to the command; empty means /dev/null
 }
 
-// Run runs name with args and captures stdout and stderr together.
+// Run combines stdout and stderr unless the caller supplies a stdout writer.
 func Run(ctx context.Context, o Opts, name string, args ...string) Result {
 	if o.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -62,7 +64,10 @@ func Run(ctx context.Context, o Opts, name string, args ...string) Result {
 		cmd.Stdin = strings.NewReader(o.Stdin)
 	} // a nil Stdin is /dev/null
 	var buf bytes.Buffer
-	cmd.Stdout = &buf
+	cmd.Stdout = o.Stdout
+	if cmd.Stdout == nil {
+		cmd.Stdout = &buf
+	}
 	cmd.Stderr = &buf
 	start := time.Now()
 	err := cmd.Run()

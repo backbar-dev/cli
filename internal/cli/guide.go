@@ -94,7 +94,9 @@ shows the commit the server is running against the origin's tip, the last
 deploy's result and the last conformance check. backbar check runs the
 server-files check, the inventory check and the Caddy route drift check before
 a commit. Preview the selected setup.sh with backbar init --plan. Run
-backbar init for its checklist.
+backbar init for its checklist. For structured steps on a scaffold supporting
+JSON, use backbar init --checklist --json. Read result.checklist.next and
+the matching step. Leave steps marked blocked-on-human to the owner.
 
 A server deploys only signed commits that reach main. An agent prepares the
 change and the owner signs and pushes it. Once it is pushed, backbar deploy
