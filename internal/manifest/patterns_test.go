@@ -50,3 +50,42 @@ func TestSharedMethodAudience(t *testing.T) {
 		}
 	}
 }
+
+func TestDraftSuffixConflict(t *testing.T) {
+	for _, who := range []string{"public", "webhook"} {
+		for _, tc := range []struct {
+			path string
+			want bool
+		}{
+			{"/maps/*/edits.geojson", true}, {"/maps/A/EDITS.json", true}, {"/maps/*/*.json", true}, {"/maps/*/*", false}, {"/maps/*/edits", false}, {"/other/*/edits.json", false}, {"/maps/a/edits.json/more", false},
+		} {
+			for _, tail := range []string{"", "/**"} {
+				if suffixConflict(routePattern("/maps/*/edits"+tail, "editor"), routePattern(tc.path, who)) != tc.want {
+					t.Errorf("unexpected suffix comparison for %s %s %s", who, tc.path, tail)
+				}
+			}
+		}
+	}
+}
+func TestDraftReaderSets(t *testing.T) {
+	for _, tc := range []struct {
+		a, b  []any
+		match bool
+	}{
+		{nil, []any{"person"}, true}, {[]any{"person", "network"}, []any{"network", "person"}, true}, {[]any{"network"}, nil, false},
+	} {
+		a := map[string]any{"path": "/items", "who": "user", "methods": []any{"POST"}}
+		b := map[string]any{"path": "/items", "who": "user", "methods": []any{"PATCH"}}
+		if tc.a != nil {
+			a["readers"] = tc.a
+		}
+		if tc.b != nil {
+			b["readers"] = tc.b
+		}
+		for _, routes := range [][]any{{a, b}, {b, a}} {
+			if err := checkReferences(map[string]any{"routes": routes}); (err == nil) != tc.match {
+				t.Errorf("readers %v and %v: %v", tc.a, tc.b, err)
+			}
+		}
+	}
+}

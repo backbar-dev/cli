@@ -45,7 +45,11 @@ func checkReferences(doc map[string]any) error {
 		for j, other := range routes[:i] {
 			prior := other.(map[string]any)
 			prev := prior["path"].(string)
-			if ambiguous(routePattern(path, who), routePattern(prev, prior["who"].(string))) {
+			a, b := routePattern(path, who), routePattern(prev, prior["who"].(string))
+			if suffixConflict(a, b) || suffixConflict(b, a) {
+				return fmt.Errorf("routes[%d].path and routes[%d].path overlap through a role format suffix", i, j)
+			}
+			if ambiguous(a, b) {
 				return fmt.Errorf("routes[%d].path overlaps routes[%d].path without either containing the other", i, j)
 			}
 		}
@@ -73,7 +77,15 @@ func checkReferences(doc map[string]any) error {
 			continue
 		}
 		for _, method := range []string{"PUT", "PATCH", "DELETE"} {
-			if other, ok := seen[operation{path, method}]; ok && routes[other].(map[string]any)["who"] != route["who"] {
+			other, ok := seen[operation{path, method}]
+			if !ok {
+				continue
+			}
+			candidate := routes[other].(map[string]any)
+			if !maps.Equal(readerSet(candidate), readerSet(route)) {
+				return fmt.Errorf("routes[%d].readers for %s must match POST in routes[%d]", other, method, i)
+			}
+			if candidate["who"] != route["who"] {
 				return fmt.Errorf("routes[%d].who for %s must match POST in routes[%d]", other, method, i)
 			}
 		}
@@ -95,4 +107,17 @@ func checkReferences(doc map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// The webhook check belongs to the administrator file, outside app lint.
+func readerSet(route map[string]any) map[string]bool {
+	readers, ok := route["readers"].([]any)
+	if !ok {
+		return map[string]bool{"person": true}
+	}
+	set := map[string]bool{}
+	for _, v := range readers {
+		set[v.(string)] = true
+	}
+	return set
 }

@@ -3,12 +3,39 @@ package manifest
 import "strings"
 
 type pattern struct {
-	path string
-	role bool
+	path       string
+	role, open bool
 }
 
 func routePattern(path, who string) pattern {
-	return pattern{path, who != "public" && who != "webhook" && who != "platform"}
+	return pattern{path, who != "public" && who != "webhook" && who != "platform", who == "public" || who == "webhook"}
+}
+
+// suffixConflict compares the base of a role pattern (including a final
+// /**) with explicit format names and suffix globs on open routes.
+// A broader wildcard that also matches the unsuffixed name is allowed.
+func suffixConflict(role, open pattern) bool {
+	if !role.role || !open.open {
+		return false
+	}
+	parts := func(path string) []string {
+		return strings.Split(strings.ToLower(strings.TrimSuffix(path, "/**")), "/")
+	}
+	a, b := parts(role.path), parts(open.path)
+	if len(a) != len(b) {
+		return false
+	}
+	last := len(a) - 1
+	name, target := a[last], b[last]
+	if name == "" || strings.HasPrefix(name, "*") || !(strings.HasPrefix(target, "*.") || strings.HasPrefix(target, name+".")) {
+		return false
+	}
+	for i := 0; i < last; i++ {
+		if a[i] != b[i] && a[i] != "*" && b[i] != "*" {
+			return false
+		}
+	}
+	return true
 }
 
 // ambiguous reports whether two patterns intersect without either containing
