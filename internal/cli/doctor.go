@@ -99,17 +99,27 @@ func runDoctor(ctx context.Context, dir, aliasFlag string, local bool) (DoctorRe
 	add := func(c Check) { res.Checks = append(res.Checks, c) }
 
 	for _, t := range tools {
+		st := "warn"
+		if t.need(info.Kind) {
+			st = "fail"
+		}
 		path, ok := runx.Look(t.name)
 		if !ok {
-			st := "warn"
-			if t.need(info.Kind) {
-				st = "fail"
-			}
 			add(Check{"tool:" + t.name, st, "not found on PATH", t.install})
 			continue
 		}
 		r := runx.Run(ctx, runx.Opts{Timeout: 15 * time.Second, Env: []string{"SOPS_DISABLE_VERSION_CHECK=1"}}, path, t.args...)
-		add(Check{"tool:" + t.name, "ok", firstLine(r.Output), ""})
+		version := firstLine(r.Output)
+		if !r.OK() || version == "" {
+			command := t.name + " " + strings.Join(t.args, " ")
+			add(Check{"tool:" + t.name, st, "Could not read the tool version.", "Run " + command + " to check the installation."})
+			continue
+		}
+		add(Check{"tool:" + t.name, "ok", version, ""})
+	}
+
+	if (info.Kind == repo.App || info.Kind == repo.Static) && makeTargets(info.Root)["doctor"] {
+		add(Check{"project:doctor", "skip", "Run make doctor in the project for its pinned tool checks.", ""})
 	}
 
 	if _, ok := runx.Look("gh"); ok && checkGHAuth {
