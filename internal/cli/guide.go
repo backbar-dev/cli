@@ -65,10 +65,21 @@ to scripts/init.sh; pass the answers after --, for example
 backbar init --plan -- --name rota --title Rota --data-class none.
 Review the planned arguments. Omit --plan to run setup.
 
-The app's CI publishes its image when a commit reaches main. The app goes live
-when the server repo's owner signs a commit that names the new image. Once
-that has happened, backbar deploy wait --url https://<the app's address>/readyz
-waits until the app answers with X-Release naming this commit.` + learn + guideFooter,
+Use backbar context --json to find the local commands in result.local_commands.
+Run the prerequisite checks and start the preview. Try a real task with
+fictional data. Save a record, reopen it and check what each role sees.
+
+For a first deployment, read docs/DEPLOYING.md. Ask the app owner who
+should have each role and where the app should live. Draft a short note
+for the platform owner with the repository URL, requested web address,
+role assignments and setting names from deploy/apps/<name>/.env.example.
+Leave out all values. Ask the owner to review the note before sending it.
+
+When CI publishes the image, give the platform owner the release commit.
+The server owner signs the server change that selects the image. From the
+released commit, run backbar deploy wait --url https://rota.example.com/readyz
+with the real app address. It checks for this commit in X-Release.
+Repeat the original task on the deployed app with approved test data.` + learn + guideFooter,
 
 	"site": `Building a Block site
 Read AGENTS.md and docs/CONTENT.md where present. After changing site.yaml,
