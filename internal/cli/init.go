@@ -29,16 +29,17 @@ type Step struct {
 
 // InitResult is the output of backbar init.
 type InitResult struct {
-	Repo   repo.Info `json:"repo"`
-	Action string    `json:"action"` // none, handed_over or needs_person
-	Step   *Step     `json:"step"`
-	Next   []string  `json:"next"`
+	Checklist *SetupChecklist `json:"checklist"`
+	Repo      repo.Info       `json:"repo"`
+	Action    string          `json:"action"` // none, handed_over or needs_person
+	Step      *Step           `json:"step"`
+	Next      []string        `json:"next"`
 }
 
 func initCmd(a *app) *cobra.Command {
-	var plan bool
+	var plan, checklist bool
 	cmd := &cobra.Command{
-		Use:   "init [--plan] [-- script flags]",
+		Use:   "init [--plan] [--checklist | -- script flags]",
 		Short: "Detect the repository's kind and hand over to its own setup script",
 		Long: "init works out whether it stands in a server repo, an app, a static site or an empty\n" +
 			"directory, and hands over to that repository's own setup script without reimplementing it:\n" +
@@ -46,11 +47,12 @@ func initCmd(a *app) *cobra.Command {
 			"server repo's setup.sh, which only checks and reports the next step. Flags after -- go to\n" +
 			"the script. Use --plan before -- to preview the arguments without running it.\nExample: backbar init -- --name rota --title Rota --data-class none",
 		RunE: func(c *cobra.Command, args []string) error {
-			res, e := runInit(c.Context(), a.dir, args, plan)
+			res, e := runInit(c.Context(), a.dir, args, plan, checklist)
 			emit(a, "init", res, e, func(w io.Writer) { printInit(w, res) })
 			return done(a)
 		},
 	}
+	cmd.Flags().BoolVar(&checklist, "checklist", false, "Read the server setup checklist as structured steps without running any suggested action")
 	cmd.Flags().BoolVar(&plan, "plan", false, "Show the setup arguments without running the script or validating its inputs")
 	return cmd
 }
@@ -69,13 +71,16 @@ func runStep(ctx context.Context, root, name string, env []string, timeout time.
 	return s
 }
 
-func runInit(ctx context.Context, dir string, passthrough []string, plan bool) (InitResult, *errs.Error) {
+func runInit(ctx context.Context, dir string, passthrough []string, plan, checklist bool) (InitResult, *errs.Error) {
 	res := InitResult{Action: "none", Next: []string{}}
 	info, e := detect(ctx, dir)
 	if e != nil {
 		return res, e
 	}
 	res.Repo = info
+	if checklist && (info.Kind != repo.Server || len(passthrough) != 0) {
+		return res, errs.New(errs.Usage, "Use backbar init --checklist in a server repository without script arguments.", "--checklist requires a server repository and takes no script arguments")
+	}
 	for _, p := range passthrough {
 		if p == "--force" {
 			return res, errs.New(errs.Usage, "backbar has no --force, and passes none to a script.", "--force is not accepted")
@@ -131,9 +136,15 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan bool) (
 				"The scaffold this server is pinned to predates setup.sh. Bumping the scaffold is the owner's decision.",
 				"neither scaffold/scripts/server/setup.sh nor scripts/setup.sh exists")
 		}
+		if checklist {
+			passthrough = []string{"--json"}
+		}
 		argv := append([]string{"bash", script}, passthrough...)
 		if plan {
 			return preview(argv)
+		}
+		if checklist {
+			return runChecklist(ctx, res, argv)
 		}
 		s := runStep(ctx, info.Root, "setup.sh", []string{"SERVER_ROOT=" + info.Root}, 10*time.Minute, argv...)
 		res.Step, res.Action = &s, "handed_over"
@@ -163,6 +174,17 @@ func printInit(w io.Writer, r InitResult) {
 		fmt.Fprintf(w, "Ran: %s (exit %d)\n", strings.Join(r.Step.Command, " "), r.Step.ExitCode)
 		for _, l := range r.Step.Output {
 			fmt.Fprintf(w, "  | %s\n", l)
+		}
+	}
+	if r.Checklist != nil {
+		for _, item := range r.Checklist.Steps {
+			fmt.Fprintf(w, "  [%s] %s\n", item.State, item.Title)
+			for _, missing := range item.Missing {
+				fmt.Fprintf(w, "    %s\n", missing)
+			}
+			if item.Why != nil {
+				fmt.Fprintf(w, "    %s\n", *item.Why)
+			}
 		}
 	}
 	for _, n := range r.Next {

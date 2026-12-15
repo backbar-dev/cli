@@ -31,6 +31,7 @@ const (
 	OriginUnreadable    Code = "ORIGIN_UNREADABLE"
 	InitHandoffMissing  Code = "INIT_HANDOFF_MISSING"
 	InitFailed          Code = "INIT_FAILED"
+	InitTodo            Code = "INIT_TODO"
 	InitPending         Code = "INIT_PENDING"
 	EmptyRepo           Code = "EMPTY_REPO"
 	DeployTimeout       Code = "DEPLOY_TIMEOUT"
@@ -75,6 +76,7 @@ var catalogue = map[Code]Spec{
 	OriginUnreadable:    {OriginUnreadable, ExitTransient, true, false, false, "The repository's origin could not be read."},
 	InitHandoffMissing:  {InitHandoffMissing, ExitFinding, false, false, true, "The repository has no setup script to hand over to; its template or scaffold may need updating."},
 	InitFailed:          {InitFailed, ExitFinding, false, true, false, "The repository's own setup script failed."},
+	InitTodo:            {InitTodo, ExitPending, false, true, false, "The next setup item is marked todo by the repository."},
 	InitPending:         {InitPending, ExitPending, false, false, true, "Setup has steps that only a person can do."},
 	EmptyRepo:           {EmptyRepo, ExitPending, false, false, true, "The directory is empty; a person chooses the template and creates the repository."},
 	DeployTimeout:       {DeployTimeout, ExitTransient, true, false, false, "The intended release was not serving before the time limit."},
