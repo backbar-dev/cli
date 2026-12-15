@@ -43,6 +43,30 @@ writes their checksums to `dist/SHA256SUMS`.
 The build is reproducible: two builds of the same commit with the same Go
 toolchain are byte-identical, and `make reproducible` checks that.
 
+## Prepare a release
+
+The release owner chooses a version and a clean commit on main with passing
+checks. Check the separate vulnerability workflow before publishing. An
+unresolved finding holds the release. From that checkout, run the following
+with the chosen version in place of the example.
+
+```sh
+mise exec -- bash scripts/prepare-release.sh v1.2.3
+```
+
+The script uses the pinned Go toolchain and creates a fresh directory under
+`dist/`. It checks the four binaries against `SHA256SUMS` and verifies the
+embedded version when the build host matches a target. It prints the source
+commit and output directory. It creates no tag and uploads nothing.
+
+The release owner publishes a GitHub release in `backbar-dev/cli` with the
+same tag and exact commit, attaching the four binaries and `SHA256SUMS`
+from that directory. Include changes to commands and JSON schemas in the
+notes. Download all five files into a fresh directory and run
+`shasum -a 256 -c SHA256SUMS`. On a matching platform, make the downloaded
+binary executable and run its `version` command to confirm the published
+version and platform.
+
 ## Commands
 
 | Command | What it does |
