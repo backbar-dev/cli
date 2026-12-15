@@ -9,6 +9,7 @@ target = Path(__file__).resolve().parents[1] / "internal" / "manifest"
 schema = (source / "backbar.schema.json").read_bytes()
 # The upstream title predates the draft designation. Keep validation rules intact.
 schema = schema.replace(b'"title": "backbar.yaml, version 1"', b'"title": "backbar.yaml (draft)"')
+schema = schema.replace(b"Version 1 accepts only 1", b"The draft accepts only 1")
 json.loads(schema)
 cases = {}
 for kind in ("valid", "invalid"):

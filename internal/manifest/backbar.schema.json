@@ -15,7 +15,7 @@
   ],
   "properties": {
     "backbar": {
-      "description": "The schema number. Version 1 accepts only 1 (A2.1).",
+      "description": "The schema number. The draft accepts only 1 (A2.1).",
       "const": 1
     },
     "name": {
