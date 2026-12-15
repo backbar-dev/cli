@@ -46,7 +46,7 @@ func initCmd(a *app) *cobra.Command {
 			"directory, and hands over to that repository's own setup script without reimplementing it:\n" +
 			"an app's or a site's scripts/init.sh (always with --yes, so it never asks a question), or a\n" +
 			"server repo's setup.sh, which only checks and reports the next step. Flags after -- go to\n" +
-			"the script. Use --plan before -- to preview the arguments without running it.\nExample: backbar init -- --name rota --title Rota --data-class none",
+			"the script. Use --plan before -- to preview the arguments without running it.\nExample: backbar init --plan --json",
 		RunE: func(c *cobra.Command, args []string) error {
 			res, e := runInit(c.Context(), a.dir, args, plan, checklist)
 			emit(a, "init", res, e, func(w io.Writer) { printInit(w, res) })
@@ -72,6 +72,30 @@ func runStep(ctx context.Context, root, name string, env []string, timeout time.
 	return s
 }
 
+// setupGuidance suggests questions. Only the checkout's script decides
+// which values are required, inferred or valid for that version.
+func setupGuidance(kind repo.Kind) []string {
+	var questions []string
+	switch kind {
+	case repo.App:
+		questions = []string{
+			"What should people call the app (--title), and which organisation runs it (--organisation)?",
+			"What is the most sensitive information the app will hold (--data-class), and which time zone should dates use (--time-zone)?",
+			"Who should people contact (--contact and --contact-email)? Confirm what can appear in the project.",
+			"Check the GitHub owner, repository and reviewer (--owner, --repo, --codeowner). Review the app name, address, module and design (--name, --subdomain, --module, --pack).",
+		}
+	case repo.Static:
+		questions = []string{
+			"What should readers call the site (--title), and where should it appear (--domain and --host)?",
+			"Who may read the site (--access), and do editors need the browser editor (--cms)?",
+			"Check the site name on the server (--slug), GitHub owner, repository and reviewer (--owner, --repo, --codeowner).",
+		}
+	default:
+		return []string{"Review the arguments, then omit --plan to run setup."}
+	}
+	return append(questions, "Check scripts/init.sh for this version's defaults. Pass the answers after -- and preview them again before removing --plan. The script runs with --yes and will not ask questions.")
+}
+
 func runInit(ctx context.Context, dir string, passthrough []string, plan, checklist bool) (InitResult, *errs.Error) {
 	res := InitResult{Starters: []Starter{}, Action: "none", Next: []string{}}
 	info, e := detect(ctx, dir)
@@ -91,7 +115,7 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 	// Keep the preview and execution on the same path through script selection.
 	preview := func(argv []string) (InitResult, *errs.Error) {
 		res.Step = &Step{Name: filepath.Base(argv[1]), Command: argv, Status: "skipped", Output: []string{}, Note: "Preview only. No script ran."}
-		res.Next = []string{"Review the arguments, then omit --plan to run setup."}
+		res.Next = setupGuidance(info.Kind)
 		return res, nil
 	}
 
@@ -189,6 +213,13 @@ func printInit(w io.Writer, r InitResult) {
 				fmt.Fprintf(w, "    %s\n", *item.Why)
 			}
 		}
+	}
+	if r.Step != nil && r.Step.Status == "skipped" && (r.Repo.Kind == repo.App || r.Repo.Kind == repo.Static) {
+		fmt.Fprintln(w, "\nBefore you run setup")
+		for _, line := range r.Next {
+			fmt.Fprintln(w, "  •", line)
+		}
+		return
 	}
 	for _, n := range r.Next {
 		fmt.Fprintf(w, "Next: %s\n", n)
