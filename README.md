@@ -213,10 +213,17 @@ backbar init --plan --json -- --name rota --title "Club rota"
 
 Read `result.repo.root` and `result.step.command` as the working directory
 and argument list. A preview leaves `action` at `none` and marks the step
-`skipped`. Exit 0 means the handoff was found or setup was already complete.
-An initialised app or site has no step. Exit 1 means a missing setup
-script, 2 means incorrect use or an unknown project, and 3 means an empty
+`skipped`. A preview exits 0 when it finds a handoff or the manifest already
+has a project name. Exit 1 means the setup script is missing or failed,
+2 means incorrect use or an unknown project, and 3 means an empty
 directory needs a template choice.
+
+For apps and sites, `repo.initialised` means the template name has changed.
+A script can change that name before its tests fail. On `INIT_FAILED`,
+read `result.step.output_tail` and `result.next`. If the name changed,
+another `init` in the same copy exits 0 with no step and does no work.
+Keep your changes. Fix the cause and run `backbar check`, or start again
+in a fresh copy.
 
 A preview does not run the script,
 validate its inputs or check server readiness. Arguments are visible in the

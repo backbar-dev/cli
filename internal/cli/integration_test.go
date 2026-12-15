@@ -493,3 +493,40 @@ func TestDeployWaitReadinessSamePoll(t *testing.T) {
 		t.Fatalf("%d %s", code, raw)
 	}
 }
+
+func TestInitFailureAfterRename(t *testing.T) {
+	for _, kind := range []string{"app", "site"} {
+		t.Run(kind, func(t *testing.T) {
+			dir := appFixture(t, false, "")
+			rename := "echo 'name: rota' > app.yaml"
+			if kind == "site" {
+				dir = t.TempDir()
+				write(t, filepath.Join(dir, "site.yaml"), "slug: example-site\n", 0644)
+				write(t, filepath.Join(dir, "hugo.toml"), "", 0644)
+				rename = "echo 'slug: club' > site.yaml"
+			}
+			write(t, filepath.Join(dir, "scripts/init.sh"), rename+"\necho 'test failed'\nexit 7\n", 0755)
+			code, env, raw := cli(t, "init", "--dir", dir)
+			if code != 1 || errCode(env) != "INIT_FAILED" || get(env, "result", "repo", "initialised") != true || get(env, "result", "step", "exit_code") != float64(7) || !strings.Contains(raw, "will skip setup") || !strings.Contains(raw, "test failed") {
+				t.Fatal(raw)
+			}
+			var out bytes.Buffer
+			if Main([]string{"init", "--dir", dir}, &out, &out) != 0 || !strings.Contains(out.String(), "No setup script ran") || strings.Contains(out.String(), "already been set up") {
+				t.Fatal(out.String())
+			}
+		})
+	}
+}
+
+func TestInitFailureBeforeRename(t *testing.T) {
+	dir := appFixture(t, false, "")
+	write(t, filepath.Join(dir, "scripts/init.sh"), "echo 'missing title'\nexit 1\n", 0755)
+	code, env, raw := cli(t, "init", "--dir", dir)
+	if code != 1 || errCode(env) != "INIT_FAILED" || get(env, "result", "repo", "initialised") != false || strings.Contains(raw, "will skip setup") {
+		t.Fatal(raw)
+	}
+	code, env, raw = cli(t, "init", "--plan", "--dir", dir)
+	if code != 0 || get(env, "result", "step", "status") != "skipped" {
+		t.Fatal(raw)
+	}
+}

@@ -128,7 +128,7 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 
 	case repo.App, repo.Static:
 		if info.Initialised {
-			res.Next = []string{"The repository has already been set up. Run backbar check."}
+			res.Next = []string{"The manifest no longer uses the template name. No setup script ran. Run backbar check to verify the project."}
 			return res, nil
 		}
 		if !exists(info.Root, "scripts", "init.sh") {
@@ -141,7 +141,13 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 		s := runStep(ctx, info.Root, "init.sh", nil, 20*time.Minute, argv...)
 		res.Step, res.Action = &s, "handed_over"
 		if s.Status != "passed" {
-			return res, errs.New(errs.InitFailed, "Read output_tail, fix the flags or the cause, and run backbar init again.", "scripts/init.sh exited %d", s.ExitCode)
+			hint := "Review the failed step and local changes before retrying setup."
+			if after, err := repo.Detect(ctx, info.Root); err == nil && after.Kind == info.Kind && after.Initialised {
+				res.Repo = after
+				res.Next = []string{"Setup stopped after the manifest changed. Running backbar init again here will skip setup."}
+				hint = "Keep this copy and review the failed step. Fix the cause and run backbar check, or retry setup in a fresh copy of the template."
+			}
+			return res, errs.New(errs.InitFailed, hint, "scripts/init.sh exited %d", s.ExitCode)
 		}
 		res.Next = []string{"Review the changes with git status, then run backbar check.", "A person signs and pushes the first commit."}
 		return res, nil
