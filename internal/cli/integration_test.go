@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -280,5 +282,63 @@ func TestUsageErrorsAreStructured(t *testing.T) {
 	code, env, _ = cli(t, "nonsense")
 	if errCode(env) != "USAGE" || code != 2 {
 		t.Fatalf("got %d %v", code, env)
+	}
+}
+
+func TestInitPlan(t *testing.T) {
+	site := t.TempDir()
+	write(t, filepath.Join(site, "site.yaml"), "slug: example-site\n", 0644)
+	write(t, filepath.Join(site, "hugo.toml"), "", 0644)
+	server := serverFixture(t, "")
+	for _, tc := range []struct {
+		dir, script string
+		yes         bool
+	}{
+		{appFixture(t, false, ""), "scripts/init.sh", true},
+		{site, "scripts/init.sh", true},
+		{server, "scaffold/scripts/server/setup.sh", false},
+	} {
+		write(t, filepath.Join(tc.dir, tc.script), "touch ran\nexit 9\n", 0755)
+		code, env, raw := cli(t, "init", "--dir", tc.dir, "--plan", "--", "--title", "Club rota")
+		if code != 0 || get(env, "result", "action") != "none" || get(env, "result", "step", "status") != "skipped" {
+			t.Fatal(raw)
+		}
+		args := get(env, "result", "step", "command").([]any)
+		want := []any{"bash", tc.script}
+		if tc.yes {
+			want = append(want, "--yes")
+		}
+		want = append(want, "--title", "Club rota")
+		if !slices.Equal(args, want) {
+			t.Fatalf("planned %q, want %q", args, want)
+		}
+		if _, err := os.Stat(filepath.Join(tc.dir, "ran")); !os.IsNotExist(err) {
+			t.Fatal("preview ran setup")
+		}
+	}
+}
+
+func TestInitPlanNoHandoff(t *testing.T) {
+	dir := appFixture(t, true, "")
+	code, env, raw := cli(t, "init", "--dir", dir, "--plan")
+	if code != 0 || get(env, "result", "step") != nil {
+		t.Fatal(raw)
+	}
+	dir = appFixture(t, false, "")
+	if err := os.Remove(filepath.Join(dir, "scripts/init.sh")); err != nil {
+		t.Fatal(err)
+	}
+	code, env, raw = cli(t, "init", "--dir", dir, "--plan")
+	if code == 0 || get(env, "result", "step") != nil {
+		t.Fatal(raw)
+	}
+}
+
+func TestInitPlanText(t *testing.T) {
+	dir := appFixture(t, false, "")
+	var out, errw bytes.Buffer
+	code := Main([]string{"init", "--dir", dir, "--plan", "--", "--title", "Club rota"}, &out, &errw)
+	if code != 0 || !strings.Contains(out.String(), `["bash","scripts/init.sh","--yes","--title","Club rota"]`) || strings.Contains(out.String(), "Ran:") {
+		t.Fatalf("exit %d, stdout %s, stderr %s", code, out.String(), errw.String())
 	}
 }

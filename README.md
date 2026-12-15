@@ -71,6 +71,26 @@ in another role, name the topic explicitly. For example, in Monitor use
 reading material and `project_type` still describes the checkout. Guide
 selection never changes what commands can do.
 
+## Preview setup
+
+Run `backbar init --plan --json` from a checkout to see which setup script
+would run. Include the intended arguments after `--`.
+
+```sh
+backbar init --plan --json -- --name rota --title "Club rota" --data-class none
+```
+
+Read `result.repo.root` and `result.step.command` as the working directory
+and argument list. A preview leaves `action` at `none` and marks the step
+`skipped`. Exit 0 means the handoff was found or setup was already complete.
+An initialised app or site has no step. Exit 1 means a missing setup
+script, 2 means incorrect use or an unknown project, and 3 means an empty
+directory needs a template choice.
+
+A preview does not run the script,
+validate its inputs or check server readiness. Arguments are visible in the
+output. Omit `--plan` to perform setup once the choices are confirmed.
+
 ## Working with an agent
 
 The JSON output of every command is an envelope with `schema_version`,
