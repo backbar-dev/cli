@@ -22,13 +22,17 @@ func TestDetect(t *testing.T) {
 		kind  Kind
 		init  bool
 	}{
-		"empty":      {map[string]string{}, Empty, false},
-		"server":     {map[string]string{"scaffold/x": "", "docker-compose.yml": "", "apps/a/a.caddy": ""}, Server, true},
-		"app-fresh":  {map[string]string{"app.yaml": "name: starterapp\n", "go.mod": ""}, App, false},
-		"app-done":   {map[string]string{"app.yaml": "name: rota\n", "go.mod": ""}, App, true},
-		"site-fresh": {map[string]string{"site.yaml": "slug: example-site\n", "hugo.toml": ""}, Static, false},
-		"site-done":  {map[string]string{"site.yaml": "slug: guide\n", "hugo.toml": ""}, Static, true},
-		"other":      {map[string]string{"README": ""}, Unknown, false},
+		"empty":                {map[string]string{}, Empty, false},
+		"server":               {map[string]string{"scaffold/x": "", "docker-compose.yml": "", "apps/a/a.caddy": ""}, Server, true},
+		"legacy-fresh":         {map[string]string{"app.yaml": "name: starterapp\n", "go.mod": ""}, App, false},
+		"legacy-done":          {map[string]string{"app.yaml": "name: rota\n", "go.mod": ""}, App, true},
+		"app-fresh":            {map[string]string{"backbar.yaml": "backbar: 1\nname: starterapp\n", "go.mod": ""}, App, false},
+		"app-done":             {map[string]string{"backbar.yaml": "name: rota\n", "go.mod": ""}, App, true},
+		"manifest-only":        {map[string]string{"backbar.yaml": "name: rota\n"}, Unknown, false},
+		"server-with-manifest": {map[string]string{"scaffold/x": "", "docker-compose.yml": "", "apps/a/a.caddy": "", "backbar.yaml": "name: starterapp\n", "go.mod": ""}, Server, true},
+		"site-fresh":           {map[string]string{"site.yaml": "slug: example-site\n", "hugo.toml": ""}, Static, false},
+		"site-done":            {map[string]string{"site.yaml": "slug: guide\n", "hugo.toml": ""}, Static, true},
+		"other":                {map[string]string{"README": ""}, Unknown, false},
 	}
 	for name, c := range cases {
 		dir := t.TempDir()

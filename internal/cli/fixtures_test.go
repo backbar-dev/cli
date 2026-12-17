@@ -108,7 +108,7 @@ func appFixture(t *testing.T, initialised bool, makefile string) string {
 	if initialised {
 		name = "rota"
 	}
-	write(t, filepath.Join(dir, "app.yaml"), "name: "+name+"\n", 0o644)
+	write(t, filepath.Join(dir, "backbar.yaml"), "name: "+name+"\n", 0o644)
 	write(t, filepath.Join(dir, "go.mod"), "module example.invalid/app\n", 0o644)
 	write(t, filepath.Join(dir, "Makefile"), makefile, 0o644)
 	// init.sh records its arguments and proves its stdin is not a terminal:
@@ -116,7 +116,7 @@ func appFixture(t *testing.T, initialised bool, makefile string) string {
 	write(t, filepath.Join(dir, "scripts", "init.sh"), `#!/usr/bin/env bash
 echo "init.sh args: $*"
 if read -r line; then echo "stdin had input"; else echo "stdin is empty"; fi
-sed -i.bak 's/^name: starterapp$/name: rota/' app.yaml && rm -f app.yaml.bak
+sed -i.bak 's/^name: starterapp$/name: rota/' backbar.yaml && rm -f backbar.yaml.bak
 `, 0o755)
 	commitAll(t, dir, "app fixture")
 	return dir

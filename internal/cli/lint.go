@@ -8,6 +8,7 @@ import (
 
 	"github.com/backbar-dev/cli/internal/errs"
 	"github.com/backbar-dev/cli/internal/manifest"
+	"github.com/backbar-dev/cli/internal/repo"
 	"github.com/spf13/cobra"
 )
 
@@ -21,7 +22,7 @@ func lintCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use: "lint", Short: "Check backbar.yaml against the draft app schema offline", Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			const file = "backbar.yaml"
+			const file = repo.AppManifest
 			err := lintFile(filepath.Join(a.dir, file))
 			var finding *errs.Error
 			if err != nil {
