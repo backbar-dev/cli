@@ -22,12 +22,15 @@ import (
 	"github.com/backbar-dev/cli/internal/runx"
 )
 
+// AppManifest is the declaration used by current Gas projects and offline lint.
+const AppManifest = "backbar.yaml"
+
 // Kind is the kind of repository.
 type Kind string
 
 const (
 	Server  Kind = "server"  // a server repo: scaffold/ submodule, apps/, docker-compose.yml
-	App     Kind = "app"     // an app made from the app template: app.yaml and go.mod
+	App     Kind = "app"     // an app made from the app template: backbar.yaml and go.mod
 	Static  Kind = "static"  // a static site made from the site template: site.yaml and hugo.toml
 	Empty   Kind = "empty"   // an empty directory, or a repository with no files yet
 	Unknown Kind = "unknown" // anything else
@@ -39,6 +42,8 @@ type Info struct {
 	Kind        Kind   `json:"kind"`
 	IsGit       bool   `json:"is_git"`
 	Initialised bool   `json:"initialised"`
+	// Manifest is the selected app or site file, already listed in Evidence.
+	Manifest string `json:"-"`
 	// Evidence lists the files that decided the kind.
 	Evidence []string `json:"evidence"`
 }
@@ -46,6 +51,17 @@ type Info struct {
 func exists(root, rel string) bool {
 	_, err := os.Stat(filepath.Join(root, rel))
 	return err == nil
+}
+
+// Older apps may still have app.yaml. Prefer the current declaration when
+// both are present so init and context always use the same file.
+func appManifest(root string) string {
+	for _, name := range []string{AppManifest, "app.yaml"} {
+		if exists(root, name) {
+			return name
+		}
+	}
+	return ""
 }
 
 func fileHasLine(path string, re *regexp.Regexp) bool {
@@ -86,6 +102,7 @@ func Detect(ctx context.Context, dir string) (Info, error) {
 		info.Root, info.IsGit = top, true
 	}
 	root := info.Root
+	manifest := appManifest(root)
 
 	entries, _ := os.ReadDir(root)
 	visible := 0
@@ -103,14 +120,14 @@ func Detect(ctx context.Context, dir string) (Info, error) {
 		if exists(root, ".scaffold-server.yml") {
 			info.Evidence = append(info.Evidence, ".scaffold-server.yml")
 		}
-	case exists(root, "app.yaml") && exists(root, "go.mod"):
-		info.Kind = App
-		info.Evidence = []string{"app.yaml", "go.mod"}
-		info.Initialised = !fileHasLine(filepath.Join(root, "app.yaml"), appTemplateName)
+	case manifest != "" && exists(root, "go.mod"):
+		info.Kind, info.Manifest = App, manifest
+		info.Evidence = []string{manifest, "go.mod"}
+		info.Initialised = !fileHasLine(filepath.Join(root, manifest), appTemplateName)
 	case exists(root, "site.yaml") && exists(root, "hugo.toml"):
-		info.Kind = Static
-		info.Evidence = []string{"site.yaml", "hugo.toml"}
-		info.Initialised = !fileHasLine(filepath.Join(root, "site.yaml"), siteTemplateSlug)
+		info.Kind, info.Manifest = Static, "site.yaml"
+		info.Evidence = []string{info.Manifest, "hugo.toml"}
+		info.Initialised = !fileHasLine(filepath.Join(root, info.Manifest), siteTemplateSlug)
 	}
 	return info, nil
 }

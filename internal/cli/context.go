@@ -115,13 +115,13 @@ func readContext(ctx context.Context, dir, aliasFlag string) (ContextResult, err
 	}
 	switch info.Kind {
 	case repo.App:
-		res.Name = yamlScalar(filepath.Join(info.Root, "app.yaml"), "name")
+		res.Name = yamlScalar(filepath.Join(info.Root, info.Manifest), "name")
 		capab("publish_image", hasRemote, "an app's CI publishes its image when a commit reaches main; this needs an origin remote")
 		capab("request_deployment", hasRemote, "a deployment is requested by proposing the new digest to the server repo; the server's owner signs it")
 		capab("approve_capabilities", false, "an app's permissions are approved in the server repo, by the owner's signature")
 		capab("modify_infrastructure", false, "an app repo holds no infrastructure")
 	case repo.Static:
-		res.Name = yamlScalar(filepath.Join(info.Root, "site.yaml"), "slug")
+		res.Name = yamlScalar(filepath.Join(info.Root, info.Manifest), "slug")
 		capab("publish_image", false, "a static site is built on the server; it has no image")
 		capab("request_deployment", hasRemote, "a site is published when a commit reaches its main branch and the server rebuilds it")
 		capab("approve_capabilities", false, "a site's access is approved in the server repo, by the owner's signature")

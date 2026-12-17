@@ -251,6 +251,36 @@ func TestDoctorServerConnectivity(t *testing.T) {
 	}
 }
 
+func TestAppManifestSelection(t *testing.T) {
+	for _, tc := range []struct {
+		file, current, name string
+		initialised         bool
+	}{
+		{"app.yaml", "", "rota", true},
+		{"backbar.yaml", "starterapp", "starterapp", false},
+		{"backbar.yaml", "workshop", "workshop", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			write(t, filepath.Join(dir, "go.mod"), "module example.org/test\n", 0644)
+			write(t, filepath.Join(dir, "app.yaml"), "name: rota\n", 0644)
+			if tc.current != "" {
+				write(t, filepath.Join(dir, "backbar.yaml"), "backbar: 1\nname: "+tc.current+"\n", 0644)
+			}
+			code, env, raw := cli(t, "context", "--dir", dir)
+			evidence, _ := get(env, "result", "repo", "evidence").([]any)
+			if code != 0 || get(env, "result", "project_type") != "app" || get(env, "result", "name") != tc.name ||
+				get(env, "result", "repo", "initialised") != tc.initialised || len(evidence) != 2 || evidence[0] != tc.file || evidence[1] != "go.mod" {
+				t.Fatal(raw)
+			}
+			var out bytes.Buffer
+			if Main([]string{"context", "--dir", dir}, &out, &out) != 0 || !strings.Contains(out.String(), "Project: app "+tc.name+" (") {
+				t.Fatal(out.String())
+			}
+		})
+	}
+}
+
 func TestContextAndGuideFollowTheRepository(t *testing.T) {
 	app := appFixture(t, true, "ci:\n\ttrue\n")
 	_, env, _ := cli(t, "context", "--dir", app)
@@ -498,7 +528,7 @@ func TestInitFailureAfterRename(t *testing.T) {
 	for _, kind := range []string{"app", "site"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := appFixture(t, false, "")
-			rename := "echo 'name: rota' > app.yaml"
+			rename := "echo 'name: rota' > backbar.yaml"
 			if kind == "site" {
 				dir = t.TempDir()
 				write(t, filepath.Join(dir, "site.yaml"), "slug: example-site\n", 0644)
