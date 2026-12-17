@@ -9,16 +9,19 @@ import (
 
 func TestGuideOrigins(t *testing.T) {
 	for origin, want := range map[string]string{
-		"https://github.com/backbar-dev/gas.git":     "gas",
-		"git@github.com:backbar-dev/block.git":       "block",
-		"ssh://git@github.com/backbar-dev/label":     "label",
-		"https://github.com/backbar-dev/cli":         "induction",
-		"https://github.com/backbar-dev/engineering": "engineering",
-		"https://github.com/backbar-dev/machine/":    "machine",
-		"https://github.com/fork/block":              "",
-		"https://github.com/backbar-dev/gas-copy":    "",
-		"https://example.org/backbar-dev/gas":        "",
-		"/repos/backbar-dev/label":                   "",
+		"https://github.com/backbar-dev/gas.git":               "gas",
+		"git@github.com:backbar-dev/block.git":                 "block",
+		"ssh://git@github.com/backbar-dev/label":               "label",
+		"https://github.com/backbar-dev/cli":                   "induction",
+		"https://github.com/backbar-dev/engineering":           "engineering",
+		"https://github.com/backbar-dev/machine/":              "machine",
+		"https://github.com/backbar-dev/monitor":               "monitor",
+		"https://github.com/backbar-dev/monitor-collector.git": "monitor",
+		"https://github.com/backbar-dev/examples":              "examples",
+		"https://github.com/fork/block":                        "",
+		"https://github.com/backbar-dev/gas-copy":              "",
+		"https://example.org/backbar-dev/gas":                  "",
+		"/repos/backbar-dev/label":                             "",
 	} {
 		if got := originTopic(origin); got != want {
 			t.Errorf("%s selects %q, want %q", origin, got, want)
@@ -68,9 +71,19 @@ func TestGuideSelection(t *testing.T) {
 	}
 }
 
+func TestLabelGuide(t *testing.T) {
+	text := strings.Join(strings.Fields(guides["label"]), " ")
+	for _, want := range []string{"examples/records", "make check-examples", "make pack", "make generate", "make brands", "keyboard focus"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing Label guidance %q", want)
+		}
+	}
+}
+
 func TestEngineeringDecisions(t *testing.T) {
+	text := strings.Join(strings.Fields(guides["engineering"]), " ")
 	for _, rule := range []string{"decision tiers", "removing the decision", "configured automatic merge", "required pre-push checks", "gh pr merge <number> --auto --squash", "Keep independent work ready"} {
-		if !strings.Contains(guides["engineering"], rule) {
+		if !strings.Contains(text, rule) {
 			t.Errorf("missing guidance %q", rule)
 		}
 	}

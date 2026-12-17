@@ -186,7 +186,7 @@ evaluate removing a check. All topics ship in the binary and work offline.
 | --- | --- |
 | Build a Gas app or Block site | `app` or `site` |
 | Maintain a template | `gas` or `block` |
-| Work on brand packs | `label` |
+| Assemble a task screen or work on a brand pack | `label` |
 | Maintain the platform or CLI | `machine`, `circuit`, `interlock` or `induction` |
 | Work on monitoring or demos | `monitor` or `examples` |
 | Operate a server or read the safety rules | `server` or `security` |
@@ -198,6 +198,25 @@ in another role, name the topic explicitly. For example, in Monitor use
 `backbar guide app` for normal app checks. In JSON, `topic` selects the
 reading material and `project_type` still describes the checkout. Guide
 selection never changes what commands can do.
+
+### Refresh the offline guides
+
+The [engineering handbook](https://github.com/backbar-dev/engineering#component-guides)
+owns the component table, shared workflow and worked examples. Edit the
+handbook first. To update Induction from a local handbook checkout, use
+a reviewed revision and inspect the generated diff.
+
+```sh
+revision=$(git -C ../engineering rev-parse HEAD)
+python3 -B scripts/sync-guides.py ../engineering "$revision"
+python3 -B scripts/sync-guides.py ../engineering "$revision" --check
+git diff -- internal/cli/handbook_generated.go
+```
+
+The snapshot records the commit and SHA-256 of the source documents.
+The script reads Git objects, so uncommitted edits stay out of the build.
+To check an existing snapshot use the commit in its header. Building or
+running the CLI requires neither Python nor a handbook checkout.
 
 ## Feature search
 
@@ -355,8 +374,9 @@ reported as skipped. If every script is missing, the command exits 1 with
 
 ## Testing
 
-`make ci` runs gofmt, go vet, staticcheck, govulncheck, the tests and the
-reproducibility check. Run `make ci` locally before pushing.
+`make ci` runs gofmt, go vet, staticcheck, the tests and the reproducibility
+check. Run `make ci` locally before pushing. The separate vulnerability
+check runs daily on main and on demand.
 
 The integration tests build fixture repositories in a temporary directory and
 use a fake ssh in `internal/cli/testdata`, which answers from fixture files

@@ -34,16 +34,16 @@ believes this checkout can do; that list is advisory, and the real limits are
 the owner's signing key and the server's own checks.`
 
 var guides = map[string]string{
-	"engineering": engineering,
-	"gas":         gas,
-	"block":       block,
-	"label":       label,
-	"circuit":     circuit,
-	"machine":     machine,
-	"interlock":   interlock,
-	"induction":   induction,
-	"monitor":     monitor,
-	"examples":    examples,
+	"engineering": engineeringGuide,
+	"gas":         "Maintaining Gas, the Go app template\n" + gasGuide + maintain,
+	"block":       "Maintaining Block, the static site template\n" + blockGuide + maintain,
+	"label":       "Maintaining Label and brand packs\n" + labelGuide + maintain,
+	"circuit":     "Maintaining Circuit, the shared application API\n" + circuitGuide + maintain,
+	"machine":     "Maintaining Machine, the server platform\n" + machineGuide + maintain,
+	"interlock":   "Maintaining Interlock\n" + interlockGuide + maintain,
+	"induction":   "Maintaining Induction, the backbar CLI\n" + inductionGuide + maintain,
+	"monitor":     "Maintaining Monitor and Monitor Collector\n" + monitorGuide + maintain,
+	"examples":    "Building examples and demos\n" + examplesGuide + learn,
 
 	"overview": `backbar is the command line for Backbar's servers, apps and static sites. It
 wraps the scripts each repository already carries, so those scripts remain the
