@@ -53,8 +53,24 @@ func exists(root, rel string) bool {
 	return err == nil
 }
 
-// Older apps may still have app.yaml. Prefer the current declaration when
-// both are present so init and context always use the same file.
+// ManifestError means discovery found the project directory, but the
+// declaration check failed. The directory itself is valid.
+type ManifestError struct{ error }
+
+// CheckNoLegacyManifest checks the sibling of a backbar.yaml that the caller
+// has already found. The builder and the CLI must agree on a single file.
+func CheckNoLegacyManifest(root string) error {
+	_, err := os.Stat(filepath.Join(root, "app.yaml"))
+	if err == nil {
+		// Keep Circuit's ErrTwoDeclarations text without linking its server packages.
+		return errors.New("the app's root holds both backbar.yaml and app.yaml, and an app is declared by one file: remove app.yaml, because backbar.yaml replaces it")
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
 func appManifest(root string) string {
 	for _, name := range []string{AppManifest, "app.yaml"} {
 		if exists(root, name) {
@@ -139,6 +155,11 @@ func Detect(ctx context.Context, dir string) (Info, error) {
 			info.Evidence = append(info.Evidence, ".scaffold-server.yml")
 		}
 	case manifest != "" && exists(root, "go.mod"):
+		if manifest == AppManifest {
+			if err := CheckNoLegacyManifest(root); err != nil {
+				return info, ManifestError{err}
+			}
+		}
 		info.Kind, info.Manifest = App, manifest
 		info.Evidence = []string{manifest, "go.mod"}
 		info.Initialised = !fileHasLine(filepath.Join(root, manifest), appTemplateName)

@@ -92,10 +92,10 @@ func doctorCmd(a *app) *cobra.Command {
 func runDoctor(ctx context.Context, dir, aliasFlag string, local bool) (DoctorResult, *errs.Error) {
 	res := DoctorResult{Checks: []Check{}}
 	info, e := detect(ctx, dir)
+	res.Repo = info
 	if e != nil {
 		return res, e
 	}
-	res.Repo = info
 	add := func(c Check) { res.Checks = append(res.Checks, c) }
 
 	for _, t := range tools {
@@ -228,6 +228,9 @@ func signingChecks(ctx context.Context, info repo.Info, add func(Check)) {
 }
 
 func printChecks(w io.Writer, r DoctorResult) {
+	if len(r.Checks) == 0 {
+		return
+	}
 	fmt.Fprintf(w, "Repository: %s (%s)\n", tilde(r.Repo.Root), r.Repo.Kind)
 	for _, c := range r.Checks {
 		fmt.Fprintf(w, "  %-5s %-24s %s\n", strings.ToUpper(c.Status), c.Name, c.Detail)

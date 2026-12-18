@@ -99,10 +99,10 @@ func setupGuidance(kind repo.Kind) []string {
 func runInit(ctx context.Context, dir string, passthrough []string, plan, checklist bool) (InitResult, *errs.Error) {
 	res := InitResult{Starters: []Starter{}, Action: "none", Next: []string{}}
 	info, e := detect(ctx, dir)
+	res.Repo = info
 	if e != nil {
 		return res, e
 	}
-	res.Repo = info
 	if checklist && (info.Kind != repo.Server || len(passthrough) != 0) {
 		return res, errs.New(errs.Usage, "Use backbar init --checklist in a server repository without script arguments.", "--checklist requires a server repository and takes no script arguments")
 	}

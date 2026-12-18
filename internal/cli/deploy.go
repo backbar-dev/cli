@@ -133,10 +133,10 @@ func parseUnitTime(s string) (time.Time, bool) {
 func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Error) {
 	res := WaitResult{Methods: []string{}, Notes: []string{}}
 	info, e := detect(ctx, dir)
+	res.Repo = info
 	if e != nil {
 		return res, e
 	}
-	res.Repo = info
 	if o.require2xx && o.url == "" {
 		return res, errs.New(errs.Usage, "Pass --url pointing at the app readiness endpoint.", "--require-2xx needs --url")
 	}
@@ -300,6 +300,9 @@ func finish(res *WaitResult, start time.Time) WaitResult {
 }
 
 func printWait(w io.Writer, r WaitResult) {
+	if r.TargetCommit == "" && r.TargetRelease == "" && len(r.Methods) == 0 && len(r.Notes) == 0 {
+		return
+	}
 	fmt.Fprintf(w, "Waiting for commit %s release %s by %s: serving %v after %d poll(s), %ds\n",
 		shortSHA(r.TargetCommit), r.TargetRelease, strings.Join(r.Methods, " and "), r.Serving, r.Polls, r.WaitedSeconds)
 	if s := r.Server; s != nil {
