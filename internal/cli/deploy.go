@@ -155,8 +155,11 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 	case repo.Server:
 		l := readLocal(ctx, info, o.branch, false)
 		res.TargetCommit = l.OriginTip
+		if l.OriginTipSource == "local-ref" {
+			res.Notes = append(res.Notes, "Using the local origin ref. The remote tip could not be confirmed.")
+		}
 		if o.commit != "" {
-			full, ok := git(ctx, info.Root, "rev-parse", "-q", "--verify", o.commit+"^{commit}")
+			full, ok := git(ctx, info.Root, "rev-parse", "-q", "--verify", "--end-of-options", o.commit+"^{commit}")
 			if !ok {
 				return res, errs.New(errs.Usage, "Pass a commit this repository has.", "%q is not a commit here", o.commit)
 			}

@@ -12,13 +12,14 @@ import (
 	"github.com/backbar-dev/cli/internal/errs"
 	"github.com/backbar-dev/cli/internal/remote"
 	"github.com/backbar-dev/cli/internal/repo"
+	"github.com/backbar-dev/cli/internal/runx"
 )
 
 // Local is the repository's state on this machine.
 type Local struct {
 	Branch          string `json:"branch"`
 	Head            string `json:"head"`
-	HeadSignature   string `json:"head_signature"` // git's %G?: G good, U good but untrusted, N none, E cannot check, B bad
+	HeadSignature   string `json:"head_signature"` // N absent, E present but not verified
 	DirtyFiles      int    `json:"dirty_files"`
 	DeployBranch    string `json:"deploy_branch"`
 	OriginTip       string `json:"origin_tip"`
@@ -83,17 +84,20 @@ func readLocal(ctx context.Context, info repo.Info, branch string, offline bool)
 	l.Branch, _ = git(ctx, d, "symbolic-ref", "--short", "-q", "HEAD")
 	l.Head, _ = git(ctx, d, "rev-parse", "-q", "--verify", "HEAD")
 	if l.Head != "" {
-		l.HeadSignature, _ = git(ctx, d, "log", "-1", "--format=%G?")
-	}
-	if st, ok := git(ctx, d, "status", "--porcelain=v1"); ok && st != "" {
-		l.DirtyFiles = len(strings.Split(st, "\n"))
+		// A checkout can choose its own verifier. Report presence without
+		// executing it or treating an unverified signature as trusted.
+		if raw, ok := git(ctx, d, "cat-file", "commit", l.Head); ok {
+			headers, _, _ := strings.Cut(raw, "\n\n")
+			l.HeadSignature = "N"
+			if strings.Contains(headers, "\ngpgsig ") || strings.Contains(headers, "\ngpgsig-sha256 ") {
+				l.HeadSignature = "E"
+			}
+		}
 	}
 	localRef, _ := git(ctx, d, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+branch)
 	if !offline {
-		if out, ok := git(ctx, d, "ls-remote", "origin", "refs/heads/"+branch); ok {
-			if f := strings.Fields(out); len(f) >= 1 {
-				l.OriginTip, l.OriginTipSource = f[0], "ls-remote"
-			}
+		if tip, ok := runx.GitTip(ctx, d, branch); ok {
+			l.OriginTip, l.OriginTipSource = tip, "ls-remote"
 		}
 	}
 	if l.OriginTip == "" && localRef != "" {
@@ -126,7 +130,17 @@ func runStatus(ctx context.Context, dir, aliasFlag, branch string, local, offlin
 	if e != nil {
 		return res, e
 	}
-	res.Local = readLocal(ctx, info, branch, offline)
+	state := readLocal(ctx, info, branch, offline)
+	if info.IsGit {
+		changes, ok := runx.GitStatus(ctx, info.Root, state.Head)
+		if !ok {
+			return res, errs.New(errs.Internal, "Check the repository index and temporary directory.", "could not read the working tree safely")
+		}
+		if changes != "" {
+			state.DirtyFiles = 1 + strings.Count(changes, "\n")
+		}
+	}
+	res.Local = state
 	if info.Kind != repo.Server || local {
 		return res, nil
 	}

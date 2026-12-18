@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/backbar-dev/cli/internal/errs"
+	"github.com/backbar-dev/cli/internal/localfile"
 	"github.com/backbar-dev/cli/internal/repo"
 )
 
@@ -42,7 +42,7 @@ var makeTarget = regexp.MustCompile(`^([A-Za-z0-9_.-]+(?:[ \t]+[A-Za-z0-9_.-]+)*
 // makeTargets lists the targets a Makefile defines at the start of a line.
 func makeTargets(root string) map[string]bool {
 	out := map[string]bool{}
-	f, err := os.Open(filepath.Join(root, "Makefile"))
+	f, err := localfile.Open(filepath.Join(root, "Makefile"))
 	if err != nil {
 		return out
 	}

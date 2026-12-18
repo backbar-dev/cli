@@ -1,4 +1,4 @@
-package repo
+package localfile
 
 import (
 	"os"
@@ -8,10 +8,12 @@ import (
 	"time"
 )
 
-func TestManifestReplacement(t *testing.T) {
+func TestFileReplacement(t *testing.T) {
 	dir := t.TempDir()
 	original := filepath.Join(dir, "original")
-	write(t, original, "name: notices\n")
+	if err := os.WriteFile(original, []byte("name: notices\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	checked, err := os.Lstat(original)
 	if err != nil {
 		t.Fatal(err)
@@ -21,7 +23,9 @@ func TestManifestReplacement(t *testing.T) {
 			path := filepath.Join(dir, kind)
 			switch kind {
 			case "file":
-				write(t, path, "name: other\n")
+				if err := os.WriteFile(path, []byte("name: other\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
 			case "symlink":
 				if err := os.Symlink(original, path); err != nil {
 					t.Fatal(err)
@@ -34,7 +38,7 @@ func TestManifestReplacement(t *testing.T) {
 			// The path changed after Lstat. Keep the original inode alive.
 			done := make(chan error, 1)
 			go func() {
-				f, err := openCheckedManifest(path, checked)
+				f, err := openCheckedFile(path, checked)
 				if f != nil {
 					f.Close()
 				}

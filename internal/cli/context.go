@@ -11,7 +11,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/backbar-dev/cli/internal/errs"
+	"github.com/backbar-dev/cli/internal/localfile"
 	"github.com/backbar-dev/cli/internal/repo"
+	"github.com/backbar-dev/cli/internal/runx"
 )
 
 // Capability is one thing backbar believes this checkout can do.
@@ -90,7 +92,7 @@ func describeProject(info repo.Info) (kind, name string) {
 
 // yamlScalar reads a top-level "key: value" line without parsing the rest.
 func yamlScalar(path, key string) string {
-	f, err := repo.OpenLocalManifest(path)
+	f, err := localfile.Open(path)
 	if err != nil {
 		return ""
 	}
@@ -105,9 +107,8 @@ func yamlScalar(path, key string) string {
 }
 
 func signingConfigured(ctx context.Context, dir string) bool {
-	sign, _ := git(ctx, dir, "config", "--bool", "--get", "commit.gpgsign")
-	key, _ := git(ctx, dir, "config", "--get", "user.signingkey")
-	return sign == "true" && key != ""
+	sign, _, key := runx.GitSigning(ctx, dir)
+	return sign && key != ""
 }
 
 func readContext(ctx context.Context, dir, aliasFlag string) (ContextResult, error) {

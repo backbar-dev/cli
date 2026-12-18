@@ -366,8 +366,17 @@ The JSON result lists `http_2xx` in `methods` and shows the last HTTP status
 in `http.status_code`. A matching release that stays unavailable exits 4
 (`DEPLOY_TIMEOUT`). Without the flag only the release header matters for HTTP.
 
-`status` reads the origin's tip with `git ls-remote`. With `--offline`, it uses
-the local origin ref instead, and `--local` leaves the server out.
+`status` reads the tip of a direct GitHub origin over HTTPS or SSH with
+`git ls-remote` in a separate directory. With `--offline`, an unsupported
+origin or an unsuccessful lookup, it uses the local origin ref if available.
+`--local` leaves the server out. The changed-file count uses the checkout's
+index, `.git/info/exclude` and executable bit settings. It skips custom
+`core.excludesFile` paths and checkout filters. The count includes staged
+submodule pointers. Check for changes inside a submodule from that
+repository. A failed count stops the command.
+`deploy wait` reports when it uses a cached local origin ref. The signature
+field reports `N` for an unsigned commit and `E` for a signature the CLI has not verified.
+The server checks release signatures.
 
 `check` in a server repo runs the scaffold's own copies of
 `check-server-files.sh`, `check-inventory.sh` and `check-generated-sync.sh`,

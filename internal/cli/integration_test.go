@@ -89,6 +89,9 @@ func TestDeployWaitServerReachesTarget(t *testing.T) {
 	if code != 0 || get(env, "result", "serving") != true {
 		t.Fatalf("deploy wait: %d %s", code, raw)
 	}
+	if !strings.Contains(raw, "local origin ref") {
+		t.Errorf("missing cached ref evidence: %s", raw)
+	}
 	if get(env, "result", "polls") != float64(3) || get(env, "result", "target_commit") != head {
 		t.Errorf("polls/target wrong: %s", raw)
 	}

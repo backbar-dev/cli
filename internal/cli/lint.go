@@ -8,6 +8,7 @@ import (
 
 	"github.com/backbar-dev/circuit/backbar/declaration"
 	"github.com/backbar-dev/cli/internal/errs"
+	"github.com/backbar-dev/cli/internal/localfile"
 	"github.com/backbar-dev/cli/internal/repo"
 	"github.com/spf13/cobra"
 )
@@ -42,7 +43,7 @@ func lintFile(path string) (map[string]any, error) {
 	if err := repo.CheckNoLegacyManifest(filepath.Dir(path)); err != nil {
 		return nil, err
 	}
-	f, err := repo.OpenLocalManifest(path)
+	f, err := localfile.Open(path)
 	if err != nil {
 		return nil, err
 	}
