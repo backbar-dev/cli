@@ -153,7 +153,13 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 	var target Target
 	switch info.Kind {
 	case repo.Server:
-		l := readLocal(ctx, info, o.branch, false)
+		l, err := readLocal(ctx, info, o.branch)
+		if err != nil {
+			return res, err
+		}
+		if err := l.lookupOrigin(ctx, info.Root); err != nil {
+			return res, err
+		}
 		res.TargetCommit = l.OriginTip
 		if l.OriginTipSource == "local-ref" {
 			res.Notes = append(res.Notes, "Using the local origin ref. The remote tip could not be confirmed.")
