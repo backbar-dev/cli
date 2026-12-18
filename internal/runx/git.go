@@ -73,16 +73,18 @@ func isolatedGit(ctx context.Context, dir string, extra []string, args ...string
 	return gitOutput(ctx, dir, extra, args...)
 }
 
-func supported(ctx context.Context, dir string) bool {
+// GitVersion reads Git's version on stdout and checks whether the
+// executable supports safe read-only queries. Ignore warnings on stderr.
+func GitVersion(ctx context.Context, dir string) (string, bool) {
 	version, ok := isolatedGit(ctx, dir, nil, "--version")
-	return ok && SupportedGit(version)
+	return version, ok && SupportedGit(version)
 }
 
 // GitSigning reads the effective signing settings, including any global
 // defaults and conditional includes. Only these fixed config reads use the
 // user's settings. No signer, verifier or command from the config runs.
 func GitSigning(ctx context.Context, dir string) (enabled bool, format, key string) {
-	if !supported(ctx, dir) {
+	if _, ok := GitVersion(ctx, dir); !ok {
 		return false, "", ""
 	}
 	var env []string
@@ -114,7 +116,7 @@ func Git(ctx context.Context, dir string, args ...string) (string, bool) {
 	default:
 		return "", false
 	}
-	if !supported(ctx, dir) {
+	if _, ok := GitVersion(ctx, dir); !ok {
 		return "", false
 	}
 	return isolatedGit(ctx, dir, nil, args...)
@@ -126,9 +128,21 @@ var oid = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 // index supply data, but no checkout config is loaded. In particular, a
 // filter named by .gitattributes has no configured process to start.
 func GitStatus(ctx context.Context, dir, head string) (string, bool) {
-	paths, ok := Git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-path", "objects", "--git-path", "index", "--git-path", "info/exclude", "--show-object-format")
+	paths, ok := Git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-path", "objects", "--absolute-git-dir", "--git-common-dir", "--show-object-format")
 	p := strings.Split(paths, "\n")
 	if !ok || len(p) != 4 || !filepath.IsAbs(p[0]) || !filepath.IsAbs(p[1]) || !filepath.IsAbs(p[2]) || (p[3] != "sha1" && p[3] != "sha256") {
+		return "", false
+	}
+	// --git-path can resolve the final symlink before we can check it.
+	// Linked worktrees have a private index and share info/exclude.
+	index := filepath.Join(p[1], "index")
+	exclude := filepath.Join(p[2], "info", "exclude")
+	// An unborn branch may have no index at all.
+	if st, err := os.Lstat(index); err == nil {
+		if !st.Mode().IsRegular() {
+			return "", false
+		}
+	} else if !os.IsNotExist(err) {
 		return "", false
 	}
 	scratch, err := gitScratch(dir)
@@ -151,10 +165,10 @@ func GitStatus(ctx context.Context, dir, head string) (string, bool) {
 			return "", false
 		}
 	}
-	env := []string{"GIT_DIR=" + scratch, "GIT_WORK_TREE=" + dir, "GIT_OBJECT_DIRECTORY=" + p[0], "GIT_INDEX_FILE=" + p[1]}
+	env := []string{"GIT_DIR=" + scratch, "GIT_WORK_TREE=" + dir, "GIT_OBJECT_DIRECTORY=" + p[0], "GIT_INDEX_FILE=" + index}
 	// Copy data, never the repository config or its commands. Preserve
 	// local ignore patterns and Git's decision about executable bits.
-	if b, err := localfile.Read(p[2]); err == nil {
+	if b, err := localfile.Read(exclude); err == nil {
 		if os.Mkdir(filepath.Join(scratch, "info"), 0700) != nil ||
 			os.WriteFile(filepath.Join(scratch, "info", "exclude"), b, 0600) != nil {
 			return "", false

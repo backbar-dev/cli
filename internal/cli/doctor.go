@@ -53,8 +53,10 @@ func kinds(ks ...repo.Kind) func(repo.Kind) bool {
 	}
 }
 
+const installGit = "Install Git 2.36 or later."
+
 var tools = []tool{
-	{"git", []string{"--version"}, always, "Install Git 2.36 or later."},
+	{"git", []string{"--version"}, always, installGit},
 	{"ssh", []string{"-V"}, always, "Install OpenSSH."},
 	{"sops", []string{"--version"}, kinds(repo.Server), "Install sops (brew install sops); a server repo keeps its secrets in SOPS."},
 	{"age", []string{"--version"}, kinds(repo.Server), "Install age (brew install age); SOPS uses it for the owner's key."},
@@ -109,12 +111,17 @@ func runDoctor(ctx context.Context, dir, aliasFlag string, local bool) (DoctorRe
 			add(Check{"tool:" + t.name, st, "not found on PATH", t.install})
 			continue
 		}
-		r := runx.Run(ctx, runx.Opts{Timeout: 15 * time.Second, Env: []string{"SOPS_DISABLE_VERSION_CHECK=1", "GOTOOLCHAIN=local", "TMPDIR=/tmp"}}, path, t.args...)
-		version := firstLine(r.Output)
-		if t.name == "git" && r.OK() && !runx.SupportedGit(version) {
-			add(Check{"tool:git", st, version, t.install})
+		if t.name == "git" {
+			version, supported := runx.GitVersion(ctx, info.Root)
+			if supported {
+				st = "ok"
+				t.install = ""
+			}
+			add(Check{"tool:git", st, firstLine(version), t.install})
 			continue
 		}
+		r := runx.Run(ctx, runx.Opts{Timeout: 15 * time.Second, Env: []string{"SOPS_DISABLE_VERSION_CHECK=1", "GOTOOLCHAIN=local", "TMPDIR=/tmp"}}, path, t.args...)
+		version := firstLine(r.Output)
 		if !r.OK() || version == "" {
 			command := t.name + " " + strings.Join(t.args, " ")
 			add(Check{"tool:" + t.name, st, "Could not read the tool version.", "Run " + command + " to check the installation."})

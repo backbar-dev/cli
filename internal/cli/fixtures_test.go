@@ -17,18 +17,26 @@ import (
 // touches a real server or the network.
 
 func gitEnv() []string {
-	return []string{
+	// A checkout or commit hook may already have exported Git paths.
+	// Keep fixture writes, including index updates, inside the test.
+	var env []string
+	for _, item := range os.Environ() {
+		if !strings.HasPrefix(item, "GIT_") {
+			env = append(env, item)
+		}
+	}
+	return append(env,
 		"GIT_AUTHOR_NAME=Fixture", "GIT_AUTHOR_EMAIL=fixture@example.invalid",
 		"GIT_COMMITTER_NAME=Fixture", "GIT_COMMITTER_EMAIL=fixture@example.invalid",
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
-	}
+	)
 }
 
 func run(t *testing.T, dir string, name string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), gitEnv()...)
+	cmd.Env = gitEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s %v: %v\n%s", name, args, err, out)
