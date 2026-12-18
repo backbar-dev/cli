@@ -53,7 +53,7 @@ yourself. This is a useful example to repeat after every update.
 
 For Backbar, the app owner and server operator agree on the address and
 roles. After the approved build is published, the app creator gives the
-operator the reviewed `handover.json` and release identifier. On another
+operator the reviewed `backbar.yaml` and image reference pinned by digest. On another
 container host, ask the operator to review `docs/STANDALONE.md` in the
 generated app and identify who manages sign-in, storage and backups.
 
@@ -193,8 +193,9 @@ evaluate removing a check. All topics ship in the binary and work offline.
 | Start a project or explore topics | `empty` or `overview` |
 
 The default guide recognises known GitHub origins from local Git configuration.
-Other checkouts use their detected project type. On a fork, or when working
-in another role, name the topic explicitly. For example, in Monitor use
+Other checkouts use the guide for their template. An app with a valid
+`backbar.yaml` and no recognised template gets `overview`. On a fork, or
+when working in another role, name the topic explicitly. In Monitor use
 `backbar guide app` for normal app checks. In JSON, `topic` selects the
 reading material and `project_type` still describes the checkout. Guide
 selection never changes what commands can do.
@@ -250,9 +251,10 @@ local container image. Publishing is a separate step. A Block site can offer
 `make doctor`, `make serve` and `make check`. Run checks in a separate
 terminal while the preview is running.
 
-Context reads the Makefile without running it. It reports only these
-recognised targets declared directly in that file. If a step is absent,
-consult the repository guide before choosing a command.
+Context reads the Makefile without running it. It reports only recognised
+targets in a template it knows. An app with a valid `backbar.yaml` can have
+`project_type` set to `app` and `repo.kind` set to `unknown`. In that case,
+read the app’s own guide for its build and test commands.
 
 ## Read the server setup checklist
 

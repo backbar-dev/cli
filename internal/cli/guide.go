@@ -81,17 +81,15 @@ across container replacements.
 
 Hand over to a Backbar operator
 For a first deployment, read docs/DEPLOYING.md. Agree on the web address,
-roles and outside services with the app owner. For older apps without a
-handover target, follow the app's deployment guide. Otherwise, fill in
-handover.answers.yaml with the owner. Replace every TODO. Use setting names
-only and leave out their values.
+roles and outside services with the app owner. Use setting names only and
+leave out their values.
 
-Once CI passes on main and publishes the image, run make handover with
-Docker or crane available. Check that the digest in handover.json matches
-the image CI published for this commit. If main has moved, run
-make handover with IMAGE_DIGEST set to the published sha256 digest.
-Ask the owner to review handover.json before giving it and the release
-commit to the platform owner.
+Once CI passes on main and publishes the image, check the digest against
+the release commit. Give the platform owner the reviewed backbar.yaml
+and the image reference pinned by digest. The platform owner records the
+decisions for each copy in backbar-decisions.yaml. Wait for the supported
+server release before registration or deployment. For an older app with
+a make handover target, follow that app’s deployment guide.
 
 The server owner signs the server change that selects the image. From the
 released commit, run the following with the real app address.
@@ -198,9 +196,11 @@ func guideCmd(a *app) *cobra.Command {
 			res := GuideResult{Starters: []Starter{}, Topics: guideTopics(), ProjectType: "unknown"}
 			info, err := detect(c.Context(), a.dir)
 			if err == nil {
-				res.ProjectType = projectType(info.Kind)
+				res.ProjectType, _ = describeProject(info)
 			}
-			res.Topic = res.ProjectType
+			// The app guide describes Gas commands. Select it automatically
+			// only for a checkout with the corresponding template.
+			res.Topic = projectType(info.Kind)
 			if len(args) == 0 && info.IsGit {
 				if origin, ok := git(c.Context(), info.Root, "config", "--local", "--get", "remote.origin.url"); ok {
 					if topic := originTopic(origin); topic != "" {

@@ -25,7 +25,7 @@ func lintCmd(a *app) *cobra.Command {
 		Use: "lint", Short: "Check backbar.yaml against the draft app schema offline", Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			const file = repo.AppManifest
-			err := lintFile(filepath.Join(a.dir, file))
+			_, err := lintFile(filepath.Join(a.dir, file))
 			var finding *errs.Error
 			if err != nil {
 				finding = errs.New(errs.ChecksFailed, "Check backbar.yaml in the app directory and run backbar lint again.", "%v", err)
@@ -40,23 +40,23 @@ func lintCmd(a *app) *cobra.Command {
 	}
 }
 
-func lintFile(path string) error {
+func lintFile(path string) (map[string]any, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer f.Close()
 	// Never validate one declaration when another tool could build the other.
 	if _, err := os.Stat(filepath.Join(filepath.Dir(path), "app.yaml")); err == nil {
 		// Keep Circuit's ErrTwoDeclarations text without linking its server packages.
-		return errors.New("the app's root holds both backbar.yaml and app.yaml, and an app is declared by one file: remove app.yaml, because backbar.yaml replaces it")
+		return nil, errors.New("the app's root holds both backbar.yaml and app.yaml, and an app is declared by one file: remove app.yaml, because backbar.yaml replaces it")
 	} else if !os.IsNotExist(err) {
-		return err
+		return nil, err
 	}
 	// Keep one byte beyond the limit so Circuit can report an oversized file.
 	data, err := io.ReadAll(io.LimitReader(f, declaration.MaxFileBytes+1))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// An app can declare a third-party product. Only the server has the
 	// decisions needed to judge its grants.
@@ -64,7 +64,10 @@ func lintFile(path string) error {
 	for i, p := range report.Problems {
 		report.Problems[i].Message = lintMessage(p, report.Declaration)
 	}
-	return report.Err()
+	if err := report.Err(); err != nil {
+		return nil, err
+	}
+	return report.Declaration, nil
 }
 
 // Preserve the CLI's existing field hints. Circuit owns the verdict and

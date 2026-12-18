@@ -76,6 +76,21 @@ func projectType(k repo.Kind) string {
 	return string(k)
 }
 
+// A valid declaration identifies an app even without a template. It says
+// nothing about the checkout's tools, setup scripts or publishing rights.
+func describeProject(info repo.Info) (kind, name string) {
+	if info.Kind == repo.Unknown {
+		path := filepath.Join(info.Root, repo.AppManifest)
+		if st, err := os.Lstat(path); err == nil && st.Mode().IsRegular() {
+			if doc, err := lintFile(path); err == nil {
+				name, _ = doc["name"].(string)
+				return string(repo.App), name
+			}
+		}
+	}
+	return projectType(info.Kind), ""
+}
+
 // yamlScalar reads a top-level "key: value" line without parsing the rest.
 func yamlScalar(path, key string) string {
 	f, err := os.Open(path)
@@ -104,7 +119,8 @@ func readContext(ctx context.Context, dir, aliasFlag string) (ContextResult, err
 	if e != nil {
 		return res, e
 	}
-	res.Repo, res.ProjectType = info, projectType(info.Kind)
+	res.Repo = info
+	res.ProjectType, res.Name = describeProject(info)
 	res.LocalCommands = localCommands(info)
 	res.SigningKey = info.IsGit && signingConfigured(ctx, info.Root)
 	_, hasRemote := git(ctx, info.Root, "remote", "get-url", "origin")
