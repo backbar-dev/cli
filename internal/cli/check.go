@@ -110,7 +110,7 @@ func serverSteps(root string) []plannedStep {
 
 func runCheck(ctx context.Context, dir string) (CheckResult, *errs.Error) {
 	res := CheckResult{Steps: []Step{}}
-	info, e := detect(ctx, dir)
+	info, e := detectForHandoff(ctx, dir)
 	res.Repo = info
 	if e != nil {
 		return res, e

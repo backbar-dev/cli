@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -57,9 +58,12 @@ func exists(root, rel string) bool {
 // declaration check failed. The directory itself is valid.
 type ManifestError struct{ error }
 
-// CheckNoLegacyManifest checks the sibling of a backbar.yaml that the caller
-// has already found. The builder and the CLI must agree on a single file.
+// CheckNoLegacyManifest requires backbar.yaml and checks its sibling before
+// opening the declaration. The builder and CLI must agree on a single file.
 func CheckNoLegacyManifest(root string) error {
+	if _, err := os.Lstat(filepath.Join(root, AppManifest)); err != nil {
+		return err
+	}
 	_, err := os.Stat(filepath.Join(root, "app.yaml"))
 	if err == nil {
 		// Keep Circuit's ErrTwoDeclarations text without linking its server packages.
@@ -72,35 +76,45 @@ func CheckNoLegacyManifest(root string) error {
 }
 
 func appManifest(root string) string {
-	for _, name := range []string{AppManifest, "app.yaml"} {
-		if exists(root, name) {
-			return name
-		}
+	// A broken link at backbar.yaml must not select a legacy app instead.
+	if _, err := os.Lstat(filepath.Join(root, AppManifest)); !os.IsNotExist(err) {
+		return AppManifest
+	}
+	if exists(root, "app.yaml") {
+		return "app.yaml"
 	}
 	return ""
 }
 
 // OpenLocalManifest opens only a regular file for project discovery. Check
 // the opened file too, in case the directory entry changed after Lstat.
-func OpenLocalManifest(path string) (*os.File, bool) {
+func OpenLocalManifest(path string) (*os.File, error) {
 	st, err := os.Lstat(path)
-	if err != nil || !st.Mode().IsRegular() {
-		return nil, false
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s must be a regular file", filepath.Base(path))
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
-	if opened, err := f.Stat(); err != nil || !os.SameFile(st, opened) {
+	opened, err := f.Stat()
+	if err != nil {
 		f.Close()
-		return nil, false
+		return nil, err
 	}
-	return f, true
+	if !os.SameFile(st, opened) {
+		f.Close()
+		return nil, fmt.Errorf("%s changed while the CLI was opening it", filepath.Base(path))
+	}
+	return f, nil
 }
 
 func fileHasLine(path string, re *regexp.Regexp) bool {
-	f, ok := OpenLocalManifest(path)
-	if !ok {
+	f, err := OpenLocalManifest(path)
+	if err != nil {
 		return false
 	}
 	defer f.Close()

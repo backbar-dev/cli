@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -40,18 +39,14 @@ func lintCmd(a *app) *cobra.Command {
 }
 
 func lintFile(path string) (map[string]any, error) {
-	f, err := os.Open(path)
+	if err := repo.CheckNoLegacyManifest(filepath.Dir(path)); err != nil {
+		return nil, err
+	}
+	f, err := repo.OpenLocalManifest(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return lintManifest(f)
-}
-
-func lintManifest(f *os.File) (map[string]any, error) {
-	if err := repo.CheckNoLegacyManifest(filepath.Dir(f.Name())); err != nil {
-		return nil, err
-	}
 	// Keep one byte beyond the limit so Circuit can report an oversized file.
 	data, err := io.ReadAll(io.LimitReader(f, declaration.MaxFileBytes+1))
 	if err != nil {

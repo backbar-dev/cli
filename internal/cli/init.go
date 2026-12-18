@@ -98,7 +98,7 @@ func setupGuidance(kind repo.Kind) []string {
 
 func runInit(ctx context.Context, dir string, passthrough []string, plan, checklist bool) (InitResult, *errs.Error) {
 	res := InitResult{Starters: []Starter{}, Action: "none", Next: []string{}}
-	info, e := detect(ctx, dir)
+	info, e := detectForHandoff(ctx, dir)
 	res.Repo = info
 	if e != nil {
 		return res, e

@@ -80,12 +80,9 @@ func projectType(k repo.Kind) string {
 func describeProject(info repo.Info) (kind, name string) {
 	if info.Kind == repo.Unknown || info.Manifest == repo.AppManifest {
 		path := filepath.Join(info.Root, repo.AppManifest)
-		if f, ok := repo.OpenLocalManifest(path); ok {
-			defer f.Close()
-			if doc, err := lintManifest(f); err == nil {
-				name, _ = doc["name"].(string)
-				return string(repo.App), name
-			}
+		if doc, err := lintFile(path); err == nil {
+			name, _ = doc["name"].(string)
+			return string(repo.App), name
 		}
 	}
 	return projectType(info.Kind), ""
@@ -93,8 +90,8 @@ func describeProject(info repo.Info) (kind, name string) {
 
 // yamlScalar reads a top-level "key: value" line without parsing the rest.
 func yamlScalar(path, key string) string {
-	f, ok := repo.OpenLocalManifest(path)
-	if !ok {
+	f, err := repo.OpenLocalManifest(path)
+	if err != nil {
 		return ""
 	}
 	defer f.Close()
