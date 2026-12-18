@@ -69,7 +69,8 @@ build alone cannot tell you which version the server is running.
 
 ## Getting started
 
-With Git and Go installed, build from source and try the read-only guide.
+With Git 2.36 or later and Go installed, build from source and try the
+read-only guide.
 
 ```sh
 git clone https://github.com/backbar-dev/cli.git

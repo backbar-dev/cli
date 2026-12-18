@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 
 	"gopkg.in/yaml.v3"
 
@@ -96,7 +97,13 @@ func OpenLocalManifest(path string) (*os.File, error) {
 	if !st.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s must be a regular file", filepath.Base(path))
 	}
-	f, err := os.Open(path)
+	return openCheckedManifest(path, st)
+}
+
+// A replacement pipe must not wait for a writer. A replacement symlink
+// must fail even when it points back to the inode we inspected.
+func openCheckedManifest(path string, st os.FileInfo) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +112,7 @@ func OpenLocalManifest(path string) (*os.File, error) {
 		f.Close()
 		return nil, err
 	}
-	if !os.SameFile(st, opened) {
+	if !opened.Mode().IsRegular() || !os.SameFile(st, opened) {
 		f.Close()
 		return nil, fmt.Errorf("%s changed while the CLI was opening it", filepath.Base(path))
 	}
@@ -146,7 +153,7 @@ func Detect(ctx context.Context, dir string) (Info, error) {
 		return Info{}, errors.New(abs + " is not a directory")
 	}
 	info := Info{Root: abs, Kind: Unknown, Evidence: []string{}}
-	if top, ok := runx.Output(ctx, abs, "git", "rev-parse", "--show-toplevel"); ok && top != "" {
+	if top, ok := runx.Output(ctx, abs, "git", runx.GitArgs("rev-parse", "--show-toplevel")...); ok && top != "" {
 		info.Root, info.IsGit = top, true
 	}
 	root := info.Root

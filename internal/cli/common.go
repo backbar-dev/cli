@@ -77,7 +77,7 @@ func expandTilde(p string) string {
 }
 
 func git(ctx context.Context, dir string, args ...string) (string, bool) {
-	return runx.Output(ctx, dir, "git", args...)
+	return runx.Output(ctx, dir, "git", runx.GitArgs(args...)...)
 }
 
 func declarationError(err error) *errs.Error {

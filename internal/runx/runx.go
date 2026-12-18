@@ -96,6 +96,12 @@ func Output(ctx context.Context, dir, name string, args ...string) (string, bool
 	return strings.TrimSpace(string(out)), err == nil
 }
 
+// GitArgs keeps the CLI's own repository queries from running a configured
+// filesystem monitor or Git hooks. Project commands keep their environment.
+func GitArgs(args ...string) []string {
+	return append([]string{"-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.DevNull}, args...)
+}
+
 // Look reports whether a program is on PATH.
 func Look(name string) (string, bool) {
 	p, err := exec.LookPath(name)

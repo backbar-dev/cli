@@ -53,7 +53,7 @@ func kinds(ks ...repo.Kind) func(repo.Kind) bool {
 }
 
 var tools = []tool{
-	{"git", []string{"--version"}, always, "Install git."},
+	{"git", runx.GitArgs("--version"), always, "Install git."},
 	{"ssh", []string{"-V"}, always, "Install OpenSSH."},
 	{"sops", []string{"--version"}, kinds(repo.Server), "Install sops (brew install sops); a server repo keeps its secrets in SOPS."},
 	{"age", []string{"--version"}, kinds(repo.Server), "Install age (brew install age); SOPS uses it for the owner's key."},
