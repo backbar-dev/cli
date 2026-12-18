@@ -8,12 +8,12 @@ import (
 )
 
 func TestSupportedGit(t *testing.T) {
-	for _, v := range []string{"git version 2.36.0", "git version 2.54.0 (Apple Git-157)", "git version 3.0.0"} {
+	for _, v := range []string{"git version 2.36.0", "git version 2.36.0.windows.1", "git version 2.54.0 (Apple Git-157)", "git version 3.0.0"} {
 		if !SupportedGit(v) {
 			t.Errorf("refused %q", v)
 		}
 	}
-	for _, v := range []string{"", "git version 2.35.9", "git version 1.99.9", "git version 2.36", "git version 2.36.bad", "git version 2.40.1\nanother line"} {
+	for _, v := range []string{"", "git version 2.35.9", "git version 2.35.9 (Apple Git-1)", "git version 2.36.0.rc1", "git version 1.99.9", "git version 2.36", "git version 2.36.bad", "git version 2.40.1\nanother line"} {
 		if SupportedGit(v) {
 			t.Errorf("accepted %q", v)
 		}

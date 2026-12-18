@@ -373,7 +373,8 @@ origin or an unsuccessful lookup, it uses the local origin ref if available.
 index, `.git/info/exclude` and executable bit settings. It skips custom
 `core.excludesFile` paths and checkout filters. The count includes staged
 submodule pointers. Check for changes inside a submodule from that
-repository. A failed count stops the command.
+repository. The command stops if it cannot identify a Git working tree
+or count its changes.
 `deploy wait` reports when it uses a cached local origin ref. The signature
 field reports `N` for an unsigned commit and `E` for a signature the CLI has not verified.
 The server checks release signatures.

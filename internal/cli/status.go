@@ -95,11 +95,6 @@ func readLocal(ctx context.Context, info repo.Info, branch string, offline bool)
 		}
 	}
 	localRef, _ := git(ctx, d, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+branch)
-	if !offline {
-		if tip, ok := runx.GitTip(ctx, d, branch); ok {
-			l.OriginTip, l.OriginTipSource = tip, "ls-remote"
-		}
-	}
 	if l.OriginTip == "" && localRef != "" {
 		l.OriginTip, l.OriginTipSource = localRef, "local-ref"
 	}
@@ -118,7 +113,17 @@ func readLocal(ctx context.Context, info repo.Info, branch string, offline bool)
 			l.ScaffoldMoved = co != l.ScaffoldCommit
 		}
 	}
+	if !offline {
+		l.lookupOrigin(ctx, d)
+	}
 	return l
+}
+
+func (l *Local) lookupOrigin(ctx context.Context, dir string) {
+	if tip, ok := runx.GitTip(ctx, dir, l.DeployBranch); ok {
+		l.OriginTip, l.OriginTipSource = tip, "ls-remote"
+		l.HeadIsOriginTip = l.Head != "" && l.Head == tip
+	}
 }
 
 func boolp(b bool) *bool { return &b }
@@ -130,15 +135,25 @@ func runStatus(ctx context.Context, dir, aliasFlag, branch string, local, offlin
 	if e != nil {
 		return res, e
 	}
-	state := readLocal(ctx, info, branch, offline)
-	if info.IsGit {
-		changes, ok := runx.GitStatus(ctx, info.Root, state.Head)
-		if !ok {
-			return res, errs.New(errs.Internal, "Check the repository index and temporary directory.", "could not read the working tree safely")
+	if !info.IsGit {
+		// The version check only chooses the remedy. Failed discovery
+		// cannot yield a change count, even if Git is now available.
+		if _, ok := runx.GitVersion(ctx, info.Root); !ok {
+			return res, errs.New(errs.PrereqMissing, installGit, "could not read the working tree safely")
 		}
-		if changes != "" {
-			state.DirtyFiles = 1 + strings.Count(changes, "\n")
-		}
+		return res, errs.New(errs.NotARepo, "Check the Git working tree selected by --dir.", "could not read the working tree safely")
+	}
+	// Finish checking the local worktree before contacting an origin.
+	state := readLocal(ctx, info, branch, true)
+	changes, ok := runx.GitStatus(ctx, info.Root, state.Head)
+	if !ok {
+		return res, errs.New(errs.Internal, "Check the repository index and temporary directory.", "could not read the working tree safely")
+	}
+	if changes != "" {
+		state.DirtyFiles = 1 + strings.Count(changes, "\n")
+	}
+	if !offline {
+		state.lookupOrigin(ctx, info.Root)
 	}
 	res.Local = state
 	if info.Kind != repo.Server || local {
