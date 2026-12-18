@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -28,7 +27,7 @@ func lintCmd(a *app) *cobra.Command {
 			_, err := lintFile(filepath.Join(a.dir, file))
 			var finding *errs.Error
 			if err != nil {
-				finding = errs.New(errs.ChecksFailed, "Check backbar.yaml in the app directory and run backbar lint again.", "%v", err)
+				finding = declarationError(err)
 			}
 			emit(a, "lint", LintResult{File: file, Passed: err == nil, Draft: true}, finding, func(w io.Writer) {
 				if err == nil {
@@ -50,11 +49,7 @@ func lintFile(path string) (map[string]any, error) {
 }
 
 func lintManifest(f *os.File) (map[string]any, error) {
-	// Never validate one declaration when another tool could build the other.
-	if _, err := os.Stat(filepath.Join(filepath.Dir(f.Name()), "app.yaml")); err == nil {
-		// Keep Circuit's ErrTwoDeclarations text without linking its server packages.
-		return nil, errors.New("the app's root holds both backbar.yaml and app.yaml, and an app is declared by one file: remove app.yaml, because backbar.yaml replaces it")
-	} else if !os.IsNotExist(err) {
+	if err := repo.CheckNoLegacyManifest(filepath.Dir(f.Name())); err != nil {
 		return nil, err
 	}
 	// Keep one byte beyond the limit so Circuit can report an oversized file.

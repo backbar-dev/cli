@@ -122,10 +122,10 @@ func boolp(b bool) *bool { return &b }
 func runStatus(ctx context.Context, dir, aliasFlag, branch string, local, offline bool) (StatusResult, *errs.Error) {
 	var res StatusResult
 	info, e := detect(ctx, dir)
+	res.Repo = info
 	if e != nil {
 		return res, e
 	}
-	res.Repo = info
 	res.Local = readLocal(ctx, info, branch, offline)
 	if info.Kind != repo.Server || local {
 		return res, nil
@@ -165,6 +165,9 @@ func yesNo(b *bool) string {
 }
 
 func printStatus(w io.Writer, r StatusResult) {
+	if r.Local.OriginTipSource == "" {
+		return
+	}
 	l := r.Local
 	fmt.Fprintf(w, "Repository: %s (%s)\n", tilde(r.Repo.Root), r.Repo.Kind)
 	fmt.Fprintf(w, "  branch %s at %s (signature %s), %d changed file(s)\n", l.Branch, shortSHA(l.Head), l.HeadSignature, l.DirtyFiles)

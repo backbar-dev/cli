@@ -80,9 +80,16 @@ func git(ctx context.Context, dir string, args ...string) (string, bool) {
 	return runx.Output(ctx, dir, "git", args...)
 }
 
+func declarationError(err error) *errs.Error {
+	return errs.New(errs.ChecksFailed, "Check backbar.yaml in the app directory and run backbar lint again.", "%v", err)
+}
+
 // detect wraps repo.Detect for the commands.
 func detect(ctx context.Context, dir string) (repo.Info, *errs.Error) {
 	info, err := repo.Detect(ctx, dir)
+	if _, ok := err.(repo.ManifestError); ok {
+		return info, declarationError(err)
+	}
 	if err != nil {
 		return info, errs.New(errs.Usage, "Pass --dir with an existing directory.", "%v", err)
 	}

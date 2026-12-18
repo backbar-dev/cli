@@ -116,10 +116,11 @@ func signingConfigured(ctx context.Context, dir string) bool {
 func readContext(ctx context.Context, dir, aliasFlag string) (ContextResult, error) {
 	res := ContextResult{LocalCommands: []LocalCommand{}, Capabilities: []Capability{}, Advisory: true, AdvisoryNote: advisoryNote}
 	info, e := detect(ctx, dir)
+	res.Repo = info
 	if e != nil {
+		res.ProjectType = projectType(info.Kind)
 		return res, e
 	}
-	res.Repo = info
 	res.ProjectType, res.Name = describeProject(info)
 	res.LocalCommands = localCommands(info)
 	res.SigningKey = info.IsGit && signingConfigured(ctx, info.Root)

@@ -124,6 +124,13 @@ func TestDeployWaitRefusesUnpushedCommit(t *testing.T) {
 	if errCode(env) != "COMMIT_NOT_PUSHED" || code != 3 {
 		t.Fatalf("got %d %v", code, env["error"])
 	}
+	// A preflight error can still leave a resolved target to show.
+	var out, diagnostic bytes.Buffer
+	code = Main([]string{"deploy", "wait", "--dir", dir, "--commit", "HEAD", "--timeout", "0"}, &out, &diagnostic)
+	head := run(t, dir, "git", "rev-parse", "HEAD")
+	if code != 3 || !strings.Contains(out.String(), shortSHA(head)) {
+		t.Fatalf("missing target %s: %s %s", shortSHA(head), out.String(), diagnostic.String())
+	}
 }
 
 func TestDeployWaitAppByXRelease(t *testing.T) {
@@ -253,20 +260,21 @@ func TestDoctorServerConnectivity(t *testing.T) {
 
 func TestAppManifestSelection(t *testing.T) {
 	for _, tc := range []struct {
-		file, current, name string
-		initialised         bool
+		file, name  string
+		initialised bool
 	}{
-		{"app.yaml", "", "rota", true},
-		{"backbar.yaml", "starterapp", "starterapp", false},
-		{"backbar.yaml", "workshop", "workshop", true},
+		{"app.yaml", "rota", true},
+		{"backbar.yaml", "starterapp", false},
+		{"backbar.yaml", "workshop", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			write(t, filepath.Join(dir, "go.mod"), "module example.org/test\n", 0644)
-			write(t, filepath.Join(dir, "app.yaml"), "name: rota\n", 0644)
-			if tc.current != "" {
-				write(t, filepath.Join(dir, "backbar.yaml"), "backbar: 1\nname: "+tc.current+"\n", 0644)
+			body := "name: " + tc.name + "\n"
+			if tc.file == "backbar.yaml" {
+				body = "backbar: 1\n" + body
 			}
+			write(t, filepath.Join(dir, tc.file), body, 0644)
 			code, env, raw := cli(t, "context", "--dir", dir)
 			evidence, _ := get(env, "result", "repo", "evidence").([]any)
 			if code != 0 || get(env, "result", "project_type") != "app" || get(env, "result", "name") != tc.name ||
@@ -278,6 +286,61 @@ func TestAppManifestSelection(t *testing.T) {
 				t.Fatal(out.String())
 			}
 		})
+	}
+}
+
+func TestConflictingTemplateDeclarations(t *testing.T) {
+	for _, current := range []string{"starterapp", "workshop"} {
+		t.Run(current, func(t *testing.T) {
+			dir := t.TempDir()
+			initRepo(t, dir)
+			subdir := filepath.Join(dir, "scripts")
+			write(t, filepath.Join(dir, "go.mod"), "module example.org/test\n", 0644)
+			write(t, filepath.Join(dir, "app.yaml"), "name: rota\n", 0644)
+			write(t, filepath.Join(dir, "backbar.yaml"), "backbar: 1\nname: "+current+"\n", 0644)
+			write(t, filepath.Join(dir, "Makefile"), "ci:\n\ttouch ran\n", 0644)
+			write(t, filepath.Join(dir, "scripts/init.sh"), "#!/bin/sh\ntouch ran\n", 0755)
+
+			code, lint, raw := cli(t, "lint", "--dir", dir)
+			message, _ := get(lint, "error", "message").(string)
+			if code != 1 || !strings.Contains(message, "both backbar.yaml and app.yaml") {
+				t.Fatal(raw)
+			}
+			for _, cmd := range []string{"context", "init", "init --plan", "check", "status --local", "doctor --local", "deploy wait"} {
+				args := append(strings.Fields(cmd), "--dir", subdir)
+				code, env, raw := cli(t, args...)
+				evidence, ok := get(env, "result", "repo", "evidence").([]any)
+				if code != 1 || errCode(env) != "CHECKS_FAILED" || get(env, "error", "message") != message ||
+					!ok || len(evidence) != 0 || get(env, "result", "repo", "kind") != "unknown" ||
+					get(env, "result", "repo", "is_git") != true || get(env, "result", "repo", "root") == "" {
+					t.Errorf("%s: %d %s", cmd, code, raw)
+				}
+				var out bytes.Buffer
+				if Main(args, &out, &out) != 1 || !strings.Contains(out.String(), message) ||
+					strings.Contains(out.String(), " ()") || strings.Contains(out.String(), "Waiting for commit") ||
+					strings.Contains(out.String(), "0 failed") {
+					t.Errorf("%s: %s", cmd, out.String())
+				}
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(err) {
+				t.Fatal("a repository command ran with conflicting declarations")
+			}
+		})
+	}
+}
+
+func TestTemplateWithUnreadableSibling(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "go.mod"), "module example.org/test\n", 0644)
+	write(t, filepath.Join(dir, "backbar.yaml"), standaloneApp, 0644)
+	if err := os.Symlink("app.yaml", filepath.Join(dir, "app.yaml")); err != nil {
+		t.Skip(err)
+	}
+	for _, cmd := range []string{"lint", "context", "check"} {
+		code, env, raw := cli(t, cmd, "--dir", dir)
+		if code != 1 || errCode(env) != "CHECKS_FAILED" {
+			t.Fatal(raw)
+		}
 	}
 }
 
