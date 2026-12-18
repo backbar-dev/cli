@@ -46,8 +46,12 @@ func lintFile(path string) (map[string]any, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return lintManifest(f)
+}
+
+func lintManifest(f *os.File) (map[string]any, error) {
 	// Never validate one declaration when another tool could build the other.
-	if _, err := os.Stat(filepath.Join(filepath.Dir(path), "app.yaml")); err == nil {
+	if _, err := os.Stat(filepath.Join(filepath.Dir(f.Name()), "app.yaml")); err == nil {
 		// Keep Circuit's ErrTwoDeclarations text without linking its server packages.
 		return nil, errors.New("the app's root holds both backbar.yaml and app.yaml, and an app is declared by one file: remove app.yaml, because backbar.yaml replaces it")
 	} else if !os.IsNotExist(err) {

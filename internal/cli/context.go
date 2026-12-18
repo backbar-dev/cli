@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -79,10 +78,11 @@ func projectType(k repo.Kind) string {
 // A valid declaration identifies an app even without a template. It says
 // nothing about the checkout's tools, setup scripts or publishing rights.
 func describeProject(info repo.Info) (kind, name string) {
-	if info.Kind == repo.Unknown {
+	if info.Kind == repo.Unknown || info.Manifest == repo.AppManifest {
 		path := filepath.Join(info.Root, repo.AppManifest)
-		if st, err := os.Lstat(path); err == nil && st.Mode().IsRegular() {
-			if doc, err := lintFile(path); err == nil {
+		if f, ok := repo.OpenLocalManifest(path); ok {
+			defer f.Close()
+			if doc, err := lintManifest(f); err == nil {
 				name, _ = doc["name"].(string)
 				return string(repo.App), name
 			}
@@ -93,8 +93,8 @@ func describeProject(info repo.Info) (kind, name string) {
 
 // yamlScalar reads a top-level "key: value" line without parsing the rest.
 func yamlScalar(path, key string) string {
-	f, err := os.Open(path)
-	if err != nil {
+	f, ok := repo.OpenLocalManifest(path)
+	if !ok {
 		return ""
 	}
 	defer f.Close()
@@ -131,7 +131,10 @@ func readContext(ctx context.Context, dir, aliasFlag string) (ContextResult, err
 	}
 	switch info.Kind {
 	case repo.App:
-		res.Name = yamlScalar(filepath.Join(info.Root, info.Manifest), "name")
+		// Keep the template's best-effort name for legacy or incomplete manifests.
+		if res.Name == "" {
+			res.Name = yamlScalar(filepath.Join(info.Root, info.Manifest), "name")
+		}
 		capab("publish_image", hasRemote, "an app's CI publishes its image when a commit reaches main; this needs an origin remote")
 		capab("request_deployment", hasRemote, "a deployment is requested by proposing the new digest to the server repo; the server's owner signs it")
 		capab("approve_capabilities", false, "an app's permissions are approved in the server repo, by the owner's signature")
