@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -45,6 +47,61 @@ func TestDeclaredAppWithoutGas(t *testing.T) {
 	code, env, raw = cli(t, "init", "--plan", "--dir", dir)
 	if code != 2 || errCode(env) != "WRONG_REPO_KIND" || get(env, "result", "action") != "none" {
 		t.Fatal(raw)
+	}
+}
+
+func TestContextAppNameWithAndWithoutGoMod(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for _, tc := range []struct {
+		name, file, body, standalone, gas string
+		linked                            bool
+	}{
+		{"quoted with comment", "backbar.yaml", standaloneApp, "roster", "roster", false},
+		{"escaped", "backbar.yaml", strings.Replace(standaloneApp, `"roster" # project name`, `"ro\u0073ter"`, 1), "roster", "roster", false},
+		{"legacy", "app.yaml", "name: rota\n", "", "rota", false},
+		{"malformed", "backbar.yaml", "name: workshop\nsite: [\n", "", "workshop", false},
+		{"linked valid", "backbar.yaml", standaloneApp, "", "", true},
+		{"linked malformed", "backbar.yaml", "name: starterapp\nsite: [\n", "", "", true},
+		{"linked legacy", "app.yaml", "name: starterapp\n", "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			file := filepath.Join(dir, tc.file)
+			if tc.linked {
+				outside := filepath.Join(t.TempDir(), tc.file)
+				write(t, outside, tc.body, 0644)
+				if err := os.Symlink(outside, file); err != nil {
+					t.Skip(err)
+				}
+			} else {
+				write(t, file, tc.body, 0644)
+			}
+			check := func(kind, project, name, topic string) {
+				t.Helper()
+				code, env, raw := cli(t, "context", "--dir", dir)
+				if code != 0 || get(env, "result", "repo", "kind") != kind ||
+					get(env, "result", "repo", "initialised") != (kind == "app") ||
+					get(env, "result", "project_type") != project || get(env, "result", "name") != name {
+					t.Fatal(raw)
+				}
+				var out bytes.Buffer
+				if Main([]string{"context", "--dir", dir}, &out, &out) != 0 ||
+					!strings.HasPrefix(out.String(), "Project: "+project+" "+name+" (") {
+					t.Fatal(out.String())
+				}
+				code, env, raw = cli(t, "guide", "--dir", dir)
+				if code != 0 || get(env, "result", "project_type") != project || get(env, "result", "topic") != topic {
+					t.Fatal(raw)
+				}
+			}
+			project := "unknown"
+			if tc.standalone != "" {
+				project = "app"
+			}
+			check("unknown", project, tc.standalone, "overview")
+			write(t, filepath.Join(dir, "go.mod"), "module example.invalid/roster\n", 0644)
+			check("app", "app", tc.gas, "app")
+		})
 	}
 }
 

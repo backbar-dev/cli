@@ -64,9 +64,27 @@ func appManifest(root string) string {
 	return ""
 }
 
-func fileHasLine(path string, re *regexp.Regexp) bool {
+// OpenLocalManifest opens only a regular file for project discovery. Check
+// the opened file too, in case the directory entry changed after Lstat.
+func OpenLocalManifest(path string) (*os.File, bool) {
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return nil, false
+	}
 	f, err := os.Open(path)
 	if err != nil {
+		return nil, false
+	}
+	if opened, err := f.Stat(); err != nil || !os.SameFile(st, opened) {
+		f.Close()
+		return nil, false
+	}
+	return f, true
+}
+
+func fileHasLine(path string, re *regexp.Regexp) bool {
+	f, ok := OpenLocalManifest(path)
+	if !ok {
 		return false
 	}
 	defer f.Close()
