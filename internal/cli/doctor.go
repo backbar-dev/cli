@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/backbar-dev/cli/internal/errs"
+	"github.com/backbar-dev/cli/internal/localfile"
 	"github.com/backbar-dev/cli/internal/remote"
 	"github.com/backbar-dev/cli/internal/repo"
 	"github.com/backbar-dev/cli/internal/runx"
@@ -53,7 +54,7 @@ func kinds(ks ...repo.Kind) func(repo.Kind) bool {
 }
 
 var tools = []tool{
-	{"git", []string{"--version"}, always, "Install git."},
+	{"git", []string{"--version"}, always, "Install Git 2.36 or later."},
 	{"ssh", []string{"-V"}, always, "Install OpenSSH."},
 	{"sops", []string{"--version"}, kinds(repo.Server), "Install sops (brew install sops); a server repo keeps its secrets in SOPS."},
 	{"age", []string{"--version"}, kinds(repo.Server), "Install age (brew install age); SOPS uses it for the owner's key."},
@@ -108,8 +109,12 @@ func runDoctor(ctx context.Context, dir, aliasFlag string, local bool) (DoctorRe
 			add(Check{"tool:" + t.name, st, "not found on PATH", t.install})
 			continue
 		}
-		r := runx.Run(ctx, runx.Opts{Timeout: 15 * time.Second, Env: []string{"SOPS_DISABLE_VERSION_CHECK=1"}}, path, t.args...)
+		r := runx.Run(ctx, runx.Opts{Timeout: 15 * time.Second, Env: []string{"SOPS_DISABLE_VERSION_CHECK=1", "GOTOOLCHAIN=local", "TMPDIR=/tmp"}}, path, t.args...)
 		version := firstLine(r.Output)
+		if t.name == "git" && r.OK() && !runx.SupportedGit(version) {
+			add(Check{"tool:git", st, version, t.install})
+			continue
+		}
 		if !r.OK() || version == "" {
 			command := t.name + " " + strings.Join(t.args, " ")
 			add(Check{"tool:" + t.name, st, "Could not read the tool version.", "Run " + command + " to check the installation."})
@@ -178,11 +183,8 @@ func signingChecks(ctx context.Context, info repo.Info, add func(Check)) {
 	if info.Kind == repo.Server {
 		st = "fail"
 	}
-	dir := info.Root
-	format, _ := git(ctx, dir, "config", "--get", "gpg.format")
-	key, _ := git(ctx, dir, "config", "--get", "user.signingkey")
-	sign, _ := git(ctx, dir, "config", "--bool", "--get", "commit.gpgsign")
-	if sign != "true" {
+	sign, format, key := runx.GitSigning(ctx, info.Root)
+	if !sign {
 		add(Check{"signing:commit.gpgsign", st, "commit.gpgsign is not true here, so commits are not signed",
 			"A person sets up signing once, with the server repo's scripts/setup.sh signing or git config commit.gpgsign true."})
 	} else {
@@ -207,7 +209,7 @@ func signingChecks(ctx context.Context, info repo.Info, add func(Check)) {
 	if strings.HasPrefix(key, "ssh-") || strings.HasPrefix(key, "key::") {
 		body = strings.TrimPrefix(key, "key::")
 		add(Check{"signing:key", "ok", "user.signingkey holds a literal public key", ""})
-	} else if b, err := os.ReadFile(pub); err == nil {
+	} else if b, err := localfile.Read(pub); err == nil {
 		body = strings.TrimSpace(string(b))
 		add(Check{"signing:key", "ok", tilde(pub), ""})
 	} else {

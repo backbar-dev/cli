@@ -11,7 +11,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,6 +19,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/backbar-dev/cli/internal/localfile"
 	"github.com/backbar-dev/cli/internal/runx"
 )
 
@@ -86,34 +86,8 @@ func appManifest(root string) string {
 	return ""
 }
 
-// OpenLocalManifest opens only a regular file for project discovery. Check
-// the opened file too, in case the directory entry changed after Lstat.
-func OpenLocalManifest(path string) (*os.File, error) {
-	st, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !st.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s must be a regular file", filepath.Base(path))
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	opened, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	if !os.SameFile(st, opened) {
-		f.Close()
-		return nil, fmt.Errorf("%s changed while the CLI was opening it", filepath.Base(path))
-	}
-	return f, nil
-}
-
 func fileHasLine(path string, re *regexp.Regexp) bool {
-	f, err := OpenLocalManifest(path)
+	f, err := localfile.Open(path)
 	if err != nil {
 		return false
 	}
@@ -146,7 +120,7 @@ func Detect(ctx context.Context, dir string) (Info, error) {
 		return Info{}, errors.New(abs + " is not a directory")
 	}
 	info := Info{Root: abs, Kind: Unknown, Evidence: []string{}}
-	if top, ok := runx.Output(ctx, abs, "git", "rev-parse", "--show-toplevel"); ok && top != "" {
+	if top, ok := runx.Git(ctx, abs, "rev-parse", "--show-toplevel"); ok && top != "" {
 		info.Root, info.IsGit = top, true
 	}
 	root := info.Root
@@ -221,7 +195,7 @@ func truthy(v any) bool {
 }
 
 func readYAMLInventory(path string) (Host, bool) {
-	b, err := os.ReadFile(path)
+	b, err := localfile.Read(path)
 	if err != nil {
 		return Host{}, false
 	}
@@ -262,7 +236,7 @@ var iniHost = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9_.-]*)(\s|$)`)
 // readINIInventory reads the first host under [servers] and whether the
 // server is in restricted mode. It never keeps any other value.
 func readINIInventory(path string) (Host, bool) {
-	f, err := os.Open(path)
+	f, err := localfile.Open(path)
 	if err != nil {
 		return Host{}, false
 	}
