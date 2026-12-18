@@ -100,6 +100,10 @@ func serverFixture(t *testing.T, failCheck string) string {
 	return dir
 }
 
+func starterDeclaration(name string) string {
+	return strings.Replace(standaloneApp, `"roster" # project name`, name, 1)
+}
+
 func appFixture(t *testing.T, initialised bool, makefile string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "app")
@@ -108,7 +112,7 @@ func appFixture(t *testing.T, initialised bool, makefile string) string {
 	if initialised {
 		name = "rota"
 	}
-	write(t, filepath.Join(dir, "backbar.yaml"), "name: "+name+"\n", 0o644)
+	write(t, filepath.Join(dir, "backbar.yaml"), starterDeclaration(name), 0o644)
 	write(t, filepath.Join(dir, "go.mod"), "module example.invalid/app\n", 0o644)
 	write(t, filepath.Join(dir, "Makefile"), makefile, 0o644)
 	// init.sh records its arguments and proves its stdin is not a terminal:

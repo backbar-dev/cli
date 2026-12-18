@@ -96,6 +96,18 @@ func detect(ctx context.Context, dir string) (repo.Info, *errs.Error) {
 	return info, nil
 }
 
+// Read-only commands can describe a project that is being repaired. Before
+// handing control to the project, apply the same offline checks as lint.
+func detectForHandoff(ctx context.Context, dir string) (repo.Info, *errs.Error) {
+	info, e := detect(ctx, dir)
+	if e == nil && info.Manifest == repo.AppManifest {
+		if _, err := lintFile(filepath.Join(info.Root, info.Manifest)); err != nil {
+			return info, declarationError(err)
+		}
+	}
+	return info, e
+}
+
 func exists(root string, rel ...string) bool {
 	_, err := os.Stat(filepath.Join(append([]string{root}, rel...)...))
 	return err == nil

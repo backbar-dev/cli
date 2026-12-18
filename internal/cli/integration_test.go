@@ -322,6 +322,14 @@ func TestConflictingTemplateDeclarations(t *testing.T) {
 					t.Errorf("%s: %s", cmd, out.String())
 				}
 			}
+			code, result, raw := cli(t, "find", "foo", "--dir", subdir)
+			if code != 1 || errCode(result) != "CHECKS_FAILED" || get(result, "error", "message") != message {
+				t.Fatal(raw)
+			}
+			code, result, raw = cli(t, "guide", "--dir", subdir)
+			if code != 0 || get(result, "result", "topic") != "overview" || get(result, "result", "project_type") != "unknown" {
+				t.Fatal(raw)
+			}
 			if _, err := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(err) {
 				t.Fatal("a repository command ran with conflicting declarations")
 			}
@@ -591,7 +599,7 @@ func TestInitFailureAfterRename(t *testing.T) {
 	for _, kind := range []string{"app", "site"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := appFixture(t, false, "")
-			rename := "echo 'name: rota' > backbar.yaml"
+			rename := "sed 's/^name: starterapp$/name: rota/' backbar.yaml > tmp.yaml && mv tmp.yaml backbar.yaml"
 			if kind == "site" {
 				dir = t.TempDir()
 				write(t, filepath.Join(dir, "site.yaml"), "slug: example-site\n", 0644)
