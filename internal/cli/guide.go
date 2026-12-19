@@ -137,8 +137,8 @@ Already running a server? Run backbar doctor first. It checks this machine's too
 and it checks that the server answers through its admin alias. backbar status
 shows the commit the server is running against the origin's tip, the last
 deploy's result and the last conformance check. backbar check runs the
-server-files check, the inventory check and the Caddy route drift check before
-a commit. Preview the selected setup.sh with backbar init --plan. Run
+server file, inventory and Caddy route checks before a commit. For copies
+with backbar.yaml it also checks their decisions and generated files. Preview the selected setup.sh with backbar init --plan. Run
 backbar init for its checklist. For structured steps on a scaffold supporting
 JSON, use backbar init --checklist --json. Read result.checklist.next and
 the matching step. Leave steps marked blocked-on-human to the owner.

@@ -138,7 +138,7 @@ version and platform.
 | `backbar doctor` | Checks the tools on this machine and the commit signing settings. In a server repo, it also checks that the server answers through its admin alias. |
 | `backbar init` | Works out the kind of repository and hands over to its own setup script. |
 | `backbar lint` | Checks the app’s `backbar.yaml` against the draft schema and local references. Runs offline without Git, Go or a Makefile. |
-| `backbar check` | Runs the repository's own checks: an app's `make ci`, a site's `make check`, or a server repo's file, inventory and Caddy route checks. |
+| `backbar check` | Runs the repository's own checks: an app's `make ci`, a site's `make check`, or a server repo's file, inventory and Caddy route checks. For copies with `backbar.yaml` it also checks the decisions and generated files. |
 | `backbar status` | Shows the local state. In a server repo, it also shows the commit the server is running, the last deploy's result and the last conformance check. |
 | `backbar deploy wait` | Waits until the intended release is serving. |
 | `backbar repo health` | Reports merge times, workflow failures and pull requests needing attention. |

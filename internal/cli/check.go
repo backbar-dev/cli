@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -27,7 +29,7 @@ type CheckResult struct {
 func checkCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:   "check",
-		Short: "Run the repository's own checks (an app's make ci; a server repo's file, inventory and route checks)",
+		Short: "Run the repository's own checks, including server files, inventory, routes and declared copies",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			res, e := runCheck(c.Context(), a.dir)
@@ -104,6 +106,13 @@ func serverSteps(root string) []plannedStep {
 			continue
 		}
 		steps = append(steps, plannedStep{name: c.name, argv: []string{"bash", p}})
+	}
+	// The v1 renderer already checks each declaration against the decisions
+	// before comparing the generated files. A missing renderer must fail a
+	// declared copy. Older servers without declarations keep their checks.
+	const renderer = "scaffold/scripts/server/render-backbar-compose.py"
+	if copies, _ := fs.Glob(os.DirFS(root), "apps/*/"+repo.AppManifest); len(copies) != 0 {
+		steps = append(steps, plannedStep{name: "app-copies", argv: []string{"python3", "-B", renderer, "--check"}})
 	}
 	return steps
 }
