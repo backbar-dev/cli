@@ -75,55 +75,93 @@ func shortSHA(s string) string {
 	return s
 }
 
-func readLocal(ctx context.Context, info repo.Info, branch string, offline bool) Local {
+func localReadFailure() *errs.Error {
+	return errs.New(errs.Internal, "Check the repository index and temporary directory.", "could not read the working tree safely")
+}
+
+func readLocal(ctx context.Context, info repo.Info, branch string) (Local, *errs.Error) {
 	d := info.Root
 	l := Local{DeployBranch: branch, OriginTipSource: "unavailable"}
 	if !info.IsGit {
-		return l
+		return Local{}, localReadFailure()
 	}
-	l.Branch, _ = git(ctx, d, "symbolic-ref", "--short", "-q", "HEAD")
-	l.Head, _ = git(ctx, d, "rev-parse", "-q", "--verify", "HEAD")
+	var ok bool
+	l.Branch, l.Head, ok = runx.GitHead(ctx, d)
+	if !ok {
+		return Local{}, localReadFailure()
+	}
 	if l.Head != "" {
-		// A checkout can choose its own verifier. Report presence without
-		// executing it or treating an unverified signature as trusted.
-		if raw, ok := git(ctx, d, "cat-file", "commit", l.Head); ok {
-			headers, _, _ := strings.Cut(raw, "\n\n")
-			l.HeadSignature = "N"
-			if strings.Contains(headers, "\ngpgsig ") || strings.Contains(headers, "\ngpgsig-sha256 ") {
-				l.HeadSignature = "E"
-			}
+		// Report presence without executing a checkout's chosen verifier.
+		raw, ok := git(ctx, d, "cat-file", "commit", l.Head)
+		if !ok {
+			return Local{}, localReadFailure()
+		}
+		headers, _, _ := strings.Cut(raw, "\n\n")
+		l.HeadSignature = "N"
+		if strings.Contains(headers, "\ngpgsig ") || strings.Contains(headers, "\ngpgsig-sha256 ") {
+			l.HeadSignature = "E"
 		}
 	}
-	localRef, _ := git(ctx, d, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+branch)
-	if l.OriginTip == "" && localRef != "" {
+	localRef, ok := runx.GitRef(ctx, d, "refs/remotes/origin/"+branch)
+	if !ok {
+		return Local{}, localReadFailure()
+	}
+	if localRef != "" {
 		l.OriginTip, l.OriginTipSource = localRef, "local-ref"
 	}
 	l.HeadIsOriginTip = l.Head != "" && l.Head == l.OriginTip
 	if l.Head != "" && localRef != "" {
-		if out, ok := git(ctx, d, "rev-list", "--left-right", "--count", localRef+"...HEAD"); ok {
-			if f := strings.Fields(out); len(f) == 2 {
-				l.Behind, _ = strconv.Atoi(f[0])
-				l.Ahead, _ = strconv.Atoi(f[1])
-			}
+		out, ok := git(ctx, d, "rev-list", "--left-right", "--count", localRef+"..."+l.Head)
+		f := strings.Fields(out)
+		if !ok || len(f) != 2 {
+			return Local{}, localReadFailure()
+		}
+		var err error
+		l.Behind, err = strconv.Atoi(f[0])
+		if err != nil {
+			return Local{}, localReadFailure()
+		}
+		l.Ahead, err = strconv.Atoi(f[1])
+		if err != nil {
+			return Local{}, localReadFailure()
 		}
 	}
 	if info.Kind == repo.Server && l.Head != "" {
-		l.ScaffoldCommit, _ = git(ctx, d, "rev-parse", "-q", "--verify", "HEAD:scaffold")
-		if co, ok := git(ctx, d+"/scaffold", "rev-parse", "HEAD"); ok && l.ScaffoldCommit != "" {
-			l.ScaffoldMoved = co != l.ScaffoldCommit
+		entry, ok := git(ctx, d, "ls-tree", l.Head, "--", "scaffold")
+		if !ok {
+			return Local{}, localReadFailure()
+		}
+		if entry != "" {
+			metadata, path, _ := strings.Cut(entry, "\t")
+			fields := strings.Fields(metadata)
+			if path != "scaffold" || len(fields) != 3 || !runx.ValidObjectID(fields[2]) {
+				return Local{}, localReadFailure()
+			}
+			// An ordinary tracked directory is not a submodule.
+			if fields[0] == "160000" && fields[1] == "commit" {
+				l.ScaffoldCommit = fields[2]
+				co, ok := git(ctx, d+"/scaffold", "rev-parse", "--verify", "HEAD")
+				if !ok || !runx.ValidObjectID(co) {
+					return Local{}, localReadFailure()
+				}
+				l.ScaffoldMoved = co != l.ScaffoldCommit
+			}
 		}
 	}
-	if !offline {
-		l.lookupOrigin(ctx, d)
-	}
-	return l
+	return l, nil
 }
 
-func (l *Local) lookupOrigin(ctx context.Context, dir string) {
-	if tip, ok := runx.GitTip(ctx, dir, l.DeployBranch); ok {
+func (l *Local) lookupOrigin(ctx context.Context, dir string) *errs.Error {
+	remote, ok := runx.GitOrigin(ctx, dir)
+	if !ok {
+		return localReadFailure()
+	}
+	// A remote lookup is optional. The local tracking ref is the fallback.
+	if tip, ok := runx.GitTip(ctx, dir, remote, l.DeployBranch); ok {
 		l.OriginTip, l.OriginTipSource = tip, "ls-remote"
 		l.HeadIsOriginTip = l.Head != "" && l.Head == tip
 	}
+	return nil
 }
 
 func boolp(b bool) *bool { return &b }
@@ -144,16 +182,21 @@ func runStatus(ctx context.Context, dir, aliasFlag, branch string, local, offlin
 		return res, errs.New(errs.NotARepo, "Check the Git working tree selected by --dir.", "could not read the working tree safely")
 	}
 	// Finish checking the local worktree before contacting an origin.
-	state := readLocal(ctx, info, branch, true)
+	state, e := readLocal(ctx, info, branch)
+	if e != nil {
+		return res, e
+	}
 	changes, ok := runx.GitStatus(ctx, info.Root, state.Head)
 	if !ok {
-		return res, errs.New(errs.Internal, "Check the repository index and temporary directory.", "could not read the working tree safely")
+		return res, localReadFailure()
 	}
 	if changes != "" {
 		state.DirtyFiles = 1 + strings.Count(changes, "\n")
 	}
 	if !offline {
-		state.lookupOrigin(ctx, info.Root)
+		if e := state.lookupOrigin(ctx, info.Root); e != nil {
+			return res, e
+		}
 	}
 	res.Local = state
 	if info.Kind != repo.Server || local {
@@ -198,9 +241,9 @@ func printStatus(w io.Writer, r StatusResult) {
 		return
 	}
 	l := r.Local
-	fmt.Fprintf(w, "Repository: %s (%s)\n", tilde(r.Repo.Root), r.Repo.Kind)
-	fmt.Fprintf(w, "  branch %s at %s (signature %s), %d changed file(s)\n", l.Branch, shortSHA(l.Head), l.HeadSignature, l.DirtyFiles)
-	fmt.Fprintf(w, "  origin/%s is %s (%s); ahead %d, behind %d\n", l.DeployBranch, shortSHA(l.OriginTip), l.OriginTipSource, l.Ahead, l.Behind)
+	fmt.Fprintf(w, "Repository: %s (%s)\n", displayText(tilde(r.Repo.Root)), r.Repo.Kind)
+	fmt.Fprintf(w, "  branch %s at %s (signature %s), %d changed file(s)\n", displayText(l.Branch), shortSHA(l.Head), l.HeadSignature, l.DirtyFiles)
+	fmt.Fprintf(w, "  origin/%s is %s (%s); ahead %d, behind %d\n", displayText(l.DeployBranch), shortSHA(l.OriginTip), l.OriginTipSource, l.Ahead, l.Behind)
 	if l.ScaffoldCommit != "" {
 		fmt.Fprintf(w, "  scaffold %s (checked-out copy moved: %v)\n", shortSHA(l.ScaffoldCommit), l.ScaffoldMoved)
 	}

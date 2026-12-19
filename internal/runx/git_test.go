@@ -35,7 +35,6 @@ test "$GIT_CONFIG_GLOBAL" = /dev/null
 test -z "${GIT_CONFIG_COUNT-}"
 case "$*" in
  *--version) echo 'git version 2.36.0' ;;
- *remote.origin.url) printf '%s\n' "$REMOTE" ;;
  *ls-remote*)
    test "$PWD" != "$PROJECT"
    test -z "${GIT_DIR-}"
@@ -52,16 +51,16 @@ esac
 	}
 	for _, url := range []string{"https://github.com/org/project.git", "ssh://git@github.com/org/project", "git@github.com:org/project.git"} {
 		t.Setenv("REMOTE", url)
-		if tip, ok := GitTip(t.Context(), project, "main"); !ok || tip != os.Getenv("TIP") {
+		if tip, ok := GitTip(t.Context(), project, url, "main"); !ok || tip != os.Getenv("TIP") {
 			t.Fatalf("failed valid remote %q: %q", url, tip)
 		}
-		if _, ok := GitTip(t.Context(), project, "other"); ok {
+		if _, ok := GitTip(t.Context(), project, url, "other"); ok {
 			t.Fatal("accepted answer for another branch")
 		}
 	}
 	for _, url := range []string{"ext::example", "https://notgithub.com/org/project", "https://github.com/org/..", "https://github.com/org/project\nhttps://github.com/org/other"} {
 		t.Setenv("REMOTE", url)
-		if _, ok := GitTip(t.Context(), project, "main"); ok {
+		if _, ok := GitTip(t.Context(), project, url, "main"); ok {
 			t.Fatalf("accepted %q", url)
 		}
 	}
