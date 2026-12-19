@@ -151,6 +151,13 @@ func GitRef(ctx context.Context, dir, ref string) (string, bool) {
 	if !ok || !filepath.IsAbs(common) {
 		return "", false
 	}
+	// Packed refs belong to the common Git directory, even in a linked
+	// worktree. A device here can look like an empty file to Git.
+	if packed, err := localfile.Open(filepath.Join(common, "packed-refs")); err == nil {
+		packed.Close()
+	} else if !os.IsNotExist(err) {
+		return "", false
+	}
 	st, err := os.Lstat(filepath.Join(common, ref))
 	loose := err == nil && st.Mode().IsRegular()
 	if err == nil {
@@ -187,7 +194,16 @@ func GitHead(ctx context.Context, dir string) (branch, head string, ok bool) {
 		return "", "", false
 	}
 	if branch != "" {
-		head, ok = GitRef(ctx, dir, "refs/heads/"+branch)
+		ref := "refs/heads/" + branch
+		head, ok = GitRef(ctx, dir, ref)
+		if ok && head == "" {
+			// An empty listing can omit a packed ref or name the wrong
+			// branch. Check the symbolic target and the exact local branch.
+			// Resolving HEAD as a revision could pick a tag named HEAD.
+			target, named := isolatedGit(ctx, dir, nil, "symbolic-ref", "HEAD")
+			listed, read := isolatedGit(ctx, dir, nil, "branch", "--list", "--format=%(refname)", "--", branch)
+			ok = named && target == ref && read && listed == ""
+		}
 		return branch, head, ok
 	}
 	head, ok = Git(ctx, dir, "rev-parse", "--verify", "HEAD")

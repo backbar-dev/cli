@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -34,6 +35,20 @@ func queryFixture(t *testing.T) (string, string) {
 	t.Setenv("REAL_GIT", git)
 	t.Setenv("TRACE_DIR", bin)
 	write(t, filepath.Join(bin, "git"), `#!/bin/sh
+if [ -n "$FAIL_AT" ]; then
+  read -r count < "$TRACE_DIR/calls"
+  count=$((count+1))
+  echo "$count" > "$TRACE_DIR/calls"
+  if [ "$count" -eq "$FAIL_AT" ]; then
+    echo "$count" > "$TRACE_DIR/fired"
+    case "$FAIL_MODE" in
+      fail) exit 1 ;;
+      empty) exit 0 ;;
+      garbage) echo 'zz zz'; exit 0 ;;
+      hang) echo deadbeef; exec /bin/sleep 20 ;;
+    esac
+  fi
+fi
 case " $* " in
  *" --version "*)
     n=0
@@ -66,6 +81,8 @@ exec "$REAL_GIT" "$@"
 `, 0700)
 	t.Setenv("QUERY_CASE", "")
 	t.Setenv("FAIL_QUERY", "")
+	t.Setenv("FAIL_AT", "")
+	t.Setenv("FAIL_MODE", "")
 	return root, bin
 }
 
@@ -313,6 +330,106 @@ func TestStatusScaffoldCommit(t *testing.T) {
 		r, e := runStatus(t.Context(), root, "", "main", true, true)
 		if e != nil || r.Local.ScaffoldCommit != base || r.Local.ScaffoldMoved != moved {
 			t.Errorf("gitlink moved %v: %+v %v", moved, r.Local, e)
+		}
+	}
+}
+
+// Git can silently treat a device at packed-refs as an empty list. Start
+// from a real packed branch, with no loose copy left to hide the failure.
+func TestStatusPackedRefs(t *testing.T) {
+	for _, kind := range []string{"zero", "null", "broken link", "regular link", "directory", "pipe", "linked worktree"} {
+		t.Run(kind, func(t *testing.T) {
+			root, bin := queryFixture(t)
+			dir := root
+			if kind == "linked worktree" {
+				dir = filepath.Join(t.TempDir(), "linked")
+				run(t, root, "git", "worktree", "add", "-q", "-b", "linked", dir)
+			}
+			run(t, root, "git", "pack-refs", "--all")
+			packed := filepath.Join(root, ".git", "packed-refs")
+			if err := os.Rename(packed, packed+".saved"); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			switch kind {
+			case "directory":
+				err = os.Mkdir(packed, 0700)
+			case "pipe":
+				err = syscall.Mkfifo(packed, 0600)
+			case "regular link":
+				err = os.Symlink(packed+".saved", packed)
+			case "broken link":
+				err = os.Symlink(packed+".missing", packed)
+			case "zero":
+				err = os.Symlink("/dev/zero", packed)
+			default:
+				err = os.Symlink(os.DevNull, packed)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin)
+			r, e := runStatus(t.Context(), dir, "", "main", true, true)
+			if e == nil {
+				t.Errorf("accepted unreadable packed refs: %+v", r.Local)
+			}
+		})
+	}
+}
+
+// Vary the call number, since success during discovery cannot vouch for
+// the next Git process. A successful reply may omit optional data, but
+// must still identify the checked-out commit and the clean tree.
+func TestStatusEarlyGitReads(t *testing.T) {
+	root, bin := queryFixture(t)
+	head := run(t, root, "git", "rev-parse", "HEAD")
+	run(t, root, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
+	// Both a missing listing and a wrong branch can look like a new
+	// checkout once the branch has no loose file.
+	run(t, root, "git", "pack-refs", "--all")
+	t.Setenv("PATH", bin)
+	for _, mode := range []string{"fail", "empty", "garbage", "hang"} {
+		for n := 1; n <= 10; n++ {
+			at := strconv.Itoa(n)
+			t.Run(mode+"/"+at, func(t *testing.T) {
+				write(t, filepath.Join(bin, "calls"), "0\n", 0600)
+				t.Setenv("FAIL_AT", at)
+				t.Setenv("FAIL_MODE", mode)
+				fired := filepath.Join(bin, "fired")
+				write(t, fired, "", 0600)
+				ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+				defer cancel()
+				r, e := runStatus(ctx, root, "", "main", true, true)
+				if got, err := os.ReadFile(fired); err != nil || strings.TrimSpace(string(got)) != at {
+					t.Fatalf("did not exercise Git call %d", n)
+				}
+				if ctx.Err() != nil {
+					t.Fatal("unbounded Git read")
+				}
+				if e == nil && (mode == "fail" || mode == "hang" || r.Local.Head != head || r.Local.DirtyFiles != 0) {
+					t.Errorf("accepted bad Git result: %+v", r.Local)
+				}
+			})
+		}
+	}
+}
+
+// With a packed main and a truly unborn branch, each independent HEAD
+// check must still complete before we can report an empty branch.
+func TestStatusConfirmsUnbornBranch(t *testing.T) {
+	root, bin := queryFixture(t)
+	run(t, root, "git", "pack-refs", "--all")
+	run(t, root, "git", "switch", "--orphan", "draft")
+	// A tag named HEAD is unrelated to this branch.
+	run(t, root, "git", "update-ref", "refs/tags/HEAD", "refs/heads/main")
+	t.Setenv("PATH", bin)
+	if r, e := runStatus(t.Context(), root, "", "main", true, true); e != nil || r.Local.Head != "" || r.Local.Branch != "draft" {
+		t.Fatalf("unborn branch: %+v, %v", r.Local, e)
+	}
+	for _, query := range []string{"symbolic-ref", "--list"} {
+		t.Setenv("FAIL_QUERY", query)
+		if _, e := runStatus(t.Context(), root, "", "main", true, true); e == nil {
+			t.Errorf("unborn branch accepted after failed %s", query)
 		}
 	}
 }
