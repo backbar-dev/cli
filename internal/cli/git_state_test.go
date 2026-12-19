@@ -69,6 +69,9 @@ case " $* " in
       empty) exit 0 ;;
       slow) exec /bin/sleep 15 ;;
     esac ;;
+ *" --show-current "*) if [ "$QUERY_CASE" = empty_branch ]; then
+    echo empty_branch > "$TRACE_DIR/fired"; exit 0
+    fi ;;
  *" ls-tree "*) if [ "$QUERY_CASE" = bad_oid ]; then
     printf '160000 commit \033[31mx\tscaffold\n'; exit 0
     fi ;;
@@ -426,6 +429,15 @@ func TestStatusConfirmsUnbornBranch(t *testing.T) {
 	if r, e := runStatus(t.Context(), root, "", "main", true, true); e != nil || r.Local.Head != "" || r.Local.Branch != "draft" {
 		t.Fatalf("unborn branch: %+v, %v", r.Local, e)
 	}
+	t.Run("empty branch query", func(t *testing.T) {
+		t.Setenv("QUERY_CASE", "empty_branch")
+		if r, e := runStatus(t.Context(), root, "", "main", true, true); e == nil {
+			t.Errorf("accepted a missing branch name: %+v", r.Local)
+		}
+		if got, err := os.ReadFile(filepath.Join(bin, "fired")); err != nil || strings.TrimSpace(string(got)) != "empty_branch" {
+			t.Fatal("the empty branch reply was not exercised")
+		}
+	})
 	for _, query := range []string{"symbolic-ref", "--list"} {
 		t.Setenv("FAIL_QUERY", query)
 		if _, e := runStatus(t.Context(), root, "", "main", true, true); e == nil {

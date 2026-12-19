@@ -15,6 +15,7 @@ import (
 	"github.com/backbar-dev/cli/internal/errs"
 	"github.com/backbar-dev/cli/internal/remote"
 	"github.com/backbar-dev/cli/internal/repo"
+	"github.com/backbar-dev/cli/internal/runx"
 )
 
 // ServerWait is what deploy wait last read from the server.
@@ -207,8 +208,8 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 			return res, errs.New(errs.Usage, "Pass --url with an address the app answers itself, such as its /readyz or a public page.", "an app repo needs --url to see the release")
 		}
 		if o.release == "" {
-			head, ok := git(ctx, info.Root, "rev-parse", "-q", "--verify", "HEAD")
-			if !ok {
+			_, head, ok := runx.GitHead(ctx, info.Root)
+			if !ok || head == "" {
 				return res, errs.New(errs.Usage, "Commit first, or pass --release.", "the app repo has no HEAD")
 			}
 			o.release = shortSHA(head)

@@ -206,7 +206,9 @@ func GitHead(ctx context.Context, dir string) (branch, head string, ok bool) {
 		}
 		return branch, head, ok
 	}
-	head, ok = Git(ctx, dir, "rev-parse", "--verify", "HEAD")
+	// An empty branch query is not proof of detachment. Resolve only
+	// the exact HEAD ref, never a tag of the same name.
+	head, ok = isolatedGit(ctx, dir, nil, "show-ref", "--verify", "--hash", "--", "HEAD")
 	return "", head, ok && ValidObjectID(head)
 }
 
