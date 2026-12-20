@@ -129,6 +129,20 @@ func TestDeployWaitHeldNeedsAPerson(t *testing.T) {
 	}
 }
 
+func TestDeployWaitLiveCommitStillHeld(t *testing.T) {
+	dir := serverFixture(t, "")
+	head := run(t, dir, "git", "rev-parse", "HEAD")
+	ans := strings.Replace(probeAnswer(head, "inactive", "success", ""), "held=\n", "held="+head+"\n", 1)
+	fakeSSH(t, ans)
+	code, env, raw := cli(t, "deploy", "wait", "--dir", dir, "--timeout", "0")
+	if errCode(env) != "DEPLOY_HELD" || code != 3 || get(env, "error", "human_approval_required") != true {
+		t.Fatalf("live and held: %d %s", code, raw)
+	}
+	if got := get(env, "error", "message"); got != shortSHA(head)+" is held on the server" {
+		t.Fatalf("unexpected hold message: %v", got)
+	}
+}
+
 func TestDeployWaitRefusesUnpushedCommit(t *testing.T) {
 	dir := serverFixture(t, "")
 	write(t, filepath.Join(dir, "local.txt"), "x\n", 0o644)

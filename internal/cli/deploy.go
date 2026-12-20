@@ -257,7 +257,7 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 				if st.Held != "" && st.Held == res.TargetCommit {
 					return finish(&res, start), errs.New(errs.DeployHeld,
 						"An administrator releases the hold with 'sudo vps-release unhold' once the cause is fixed (scaffold docs/15). backbar does not.",
-						"%s is held on the server after a rollback", shortSHA(st.Held))
+						"%s is held on the server", shortSHA(st.Held))
 				}
 				sw.Serving = st.LiveCommit == res.TargetCommit && st.AutoDeploy.ActiveState != "activating"
 				serverOK = sw.Serving

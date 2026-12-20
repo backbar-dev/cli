@@ -53,7 +53,7 @@ func statusCmd(a *app) *cobra.Command {
 	var local, offline bool
 	c := &cobra.Command{
 		Use:   "status",
-		Short: "Show local state and, for a server repo, the deployed release, conformance and last deploy (read-only)",
+		Short: "Show local state and, for a server repo, the live release, conformance and auto-deploy result (read-only)",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			res, e := runStatus(c.Context(), a.dir, alias, branch, local, offline)
