@@ -67,11 +67,15 @@ and preview the answers after -- before running setup without --plan.
 
 Try the business rule locally
 Use backbar context --json to find the local commands in result.local_commands.
-Run the prerequisite checks and start the preview. Try a real task with
-fictional data. Save a record, reopen it and check what each role sees.
-For room hire, try a group leaving at 11 am and a second group starting
-at 11.30 am with 45 minutes of setup. Ask whether the 15 minutes of
-overlap matters. Restart the preview and reopen both records.
+In Gas, run make doctor, then start the preview with make run. If the only
+failures are the Docker checks, you can still preview the app. You need
+Docker to build the image.
+
+Try a real task with fictional data. Save a record, reopen it and check
+what each role sees. For room hire, try a group leaving at 11 am and a
+second group starting at 11.30 am with 45 minutes of setup. Ask whether
+the 15 minutes of overlap matters. Restart the preview and reopen
+both records.
 
 Choose a host
 After the checks pass, look for the image step in backbar context. In Gas,
