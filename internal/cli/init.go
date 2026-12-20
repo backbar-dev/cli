@@ -83,7 +83,7 @@ func setupGuidance(kind repo.Kind) []string {
 			"What should people call the app (--title), and which organisation runs it (--organisation)?",
 			"What is the most sensitive information the app will hold (--data-class), and which time zone should dates use (--time-zone)?",
 			"Who should people contact (--contact and --contact-email)? Confirm what can appear in the project.",
-			"Check the GitHub owner, repository and reviewer (--owner, --repo, --codeowner). Review the app name, module and design (--name, --module, --pack).",
+			"Review the app name, module and design (--name, --module, --pack). For a local trial, check whether scripts/init.sh supports --offline. For GitHub, confirm the owner, repository and reviewer (--owner, --repo, --codeowner).",
 		}
 	case repo.Static:
 		questions = []string{
@@ -150,7 +150,11 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 			}
 			return res, errs.New(errs.InitFailed, hint, "scripts/init.sh exited %d", s.ExitCode)
 		}
-		res.Next = []string{"Review the changes with git status, then run backbar check.", "A person signs and pushes the first commit."}
+		commit := "A person signs and pushes the first commit."
+		if info.Kind == repo.App {
+			commit = "Keep offline trials on this computer. For a GitHub project, a person signs and pushes the first commit."
+		}
+		res.Next = []string{"Review the changes with git status, then run backbar check.", commit}
 		return res, nil
 
 	case repo.Server:
