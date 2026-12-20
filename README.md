@@ -80,7 +80,7 @@ make build
 ./bin/backbar guide --dir /path/to/your/checkout
 ```
 
-For use across projects, put the resulting `bin/backbar` on your PATH.
+For use across projects in the same terminal, run `export PATH="$PWD/bin:$PATH"` from the CLI checkout.
 The handbook and guide work independently. The guide reads local repository
 metadata and needs no account, remote service or running server.
 
