@@ -55,6 +55,18 @@ func TestStatusReadsServerThroughFixedProbe(t *testing.T) {
 	}
 }
 
+func TestStatusHeldCommitCanStillBeLive(t *testing.T) {
+	const commit = "c643a5a0b91b89eb326d409fd3b4e1dab9e58587"
+	var out bytes.Buffer
+	printStatus(&out, StatusResult{
+		Local:  Local{OriginTipSource: "unavailable"},
+		Remote: &Remote{State: &remote.State{LiveCommit: commit, Held: commit}},
+	})
+	if !strings.Contains(out.String(), "\n  held commit c643a5a0b91b\n") {
+		t.Fatalf("expected the held commit without assuming a rollback, got:\n%s", out.String())
+	}
+}
+
 func TestStatusUnreachableIsRetryable(t *testing.T) {
 	dir := serverFixture(t, "")
 	fakeSSH(t, "EXIT:255\nssh: connect to host fixture port 22: Operation timed out\n")
