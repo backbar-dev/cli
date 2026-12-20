@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -68,6 +69,17 @@ var tools = []tool{
 // checkGHAuth is switched off by the tests, because gh auth status asks GitHub.
 var checkGHAuth = true
 
+// displayText is only for display. Keep control characters out of the
+// terminal without changing the values used for version or file checks.
+func displayText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 func firstLine(s string) string {
 	l, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return l
@@ -99,7 +111,10 @@ func runDoctor(ctx context.Context, dir, aliasFlag string, local bool) (DoctorRe
 	if e != nil {
 		return res, e
 	}
-	add := func(c Check) { res.Checks = append(res.Checks, c) }
+	add := func(c Check) {
+		c.Detail = displayText(c.Detail)
+		res.Checks = append(res.Checks, c)
+	}
 
 	for _, t := range tools {
 		st := "warn"
@@ -240,7 +255,7 @@ func printChecks(w io.Writer, r DoctorResult) {
 	if len(r.Checks) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "Repository: %s (%s)\n", tilde(r.Repo.Root), r.Repo.Kind)
+	fmt.Fprintf(w, "Repository: %s (%s)\n", displayText(tilde(r.Repo.Root)), r.Repo.Kind)
 	for _, c := range r.Checks {
 		fmt.Fprintf(w, "  %-5s %-24s %s\n", strings.ToUpper(c.Status), c.Name, c.Detail)
 		if c.Status != "ok" && c.Remediation != "" {

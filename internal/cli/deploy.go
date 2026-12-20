@@ -15,6 +15,7 @@ import (
 	"github.com/backbar-dev/cli/internal/errs"
 	"github.com/backbar-dev/cli/internal/remote"
 	"github.com/backbar-dev/cli/internal/repo"
+	"github.com/backbar-dev/cli/internal/runx"
 )
 
 // ServerWait is what deploy wait last read from the server.
@@ -153,7 +154,13 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 	var target Target
 	switch info.Kind {
 	case repo.Server:
-		l := readLocal(ctx, info, o.branch, false)
+		l, err := readLocal(ctx, info, o.branch)
+		if err != nil {
+			return res, err
+		}
+		if err := l.lookupOrigin(ctx, info.Root); err != nil {
+			return res, err
+		}
 		res.TargetCommit = l.OriginTip
 		if l.OriginTipSource == "local-ref" {
 			res.Notes = append(res.Notes, "Using the local origin ref. The remote tip could not be confirmed.")
@@ -201,8 +208,8 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 			return res, errs.New(errs.Usage, "Pass --url with an address the app answers itself, such as its /readyz or a public page.", "an app repo needs --url to see the release")
 		}
 		if o.release == "" {
-			head, ok := git(ctx, info.Root, "rev-parse", "-q", "--verify", "HEAD")
-			if !ok {
+			_, head, ok := runx.GitHead(ctx, info.Root)
+			if !ok || head == "" {
 				return res, errs.New(errs.Usage, "Commit first, or pass --release.", "the app repo has no HEAD")
 			}
 			o.release = shortSHA(head)

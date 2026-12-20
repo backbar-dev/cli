@@ -2,16 +2,20 @@ package runx
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/backbar-dev/cli/internal/localfile"
 )
+
+const localGitTimeout = 2 * time.Second
 
 var gitVersion = regexp.MustCompile(`^git version ([0-9]+)\.([0-9]+)\.[0-9]+(\.windows\.[0-9]+| \(Apple Git-[0-9.]+\))?$`)
 
@@ -45,8 +49,10 @@ func gitScratch(dir string) (string, error) {
 
 // gitOutput is only for the CLI's read-only queries. Commands that a user
 // explicitly runs through a project's Makefile keep their usual environment.
-func gitOutput(ctx context.Context, dir string, extra []string, args ...string) (string, bool) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+func gitOutput(ctx context.Context, dir string, timeout time.Duration, extra []string, args ...string) (string, bool) {
+	// Git opens HEAD, config and other metadata even during discovery,
+	// before we know the worktree paths. A pipe must not stall a query.
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	safe := []string{"--no-pager", "--no-optional-locks",
 		"-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.DevNull,
@@ -68,9 +74,12 @@ func gitOutput(ctx context.Context, dir string, extra []string, args ...string) 
 	return strings.TrimSuffix(string(out), "\n"), err == nil
 }
 
+func isolatedEnv(extra []string) []string {
+	return append(extra, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+}
+
 func isolatedGit(ctx context.Context, dir string, extra []string, args ...string) (string, bool) {
-	extra = append(extra, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
-	return gitOutput(ctx, dir, extra, args...)
+	return gitOutput(ctx, dir, localGitTimeout, isolatedEnv(extra), args...)
 }
 
 // GitVersion reads Git's version on stdout and checks whether the
@@ -84,6 +93,9 @@ func GitVersion(ctx context.Context, dir string) (string, bool) {
 // defaults and conditional includes. Only these fixed config reads use the
 // user's settings. No signer, verifier or command from the config runs.
 func GitSigning(ctx context.Context, dir string) (enabled bool, format, key string) {
+	// All three settings share one budget, including conditional includes.
+	ctx, cancel := context.WithTimeout(ctx, localGitTimeout)
+	defer cancel()
 	if _, ok := GitVersion(ctx, dir); !ok {
 		return false, "", ""
 	}
@@ -94,7 +106,7 @@ func GitSigning(ctx context.Context, dir string) (enabled bool, format, key stri
 		}
 	}
 	get := func(args ...string) string {
-		value, ok := gitOutput(ctx, dir, env, append([]string{"config", "--includes"}, args...)...)
+		value, ok := gitOutput(ctx, dir, localGitTimeout, env, append([]string{"config", "--includes"}, args...)...)
 		if !ok {
 			return ""
 		}
@@ -110,7 +122,7 @@ func Git(ctx context.Context, dir string, args ...string) (string, bool) {
 		return "", false
 	}
 	switch args[0] {
-	case "rev-parse", "symbolic-ref", "rev-list", "merge-base", "cat-file", "remote":
+	case "rev-parse", "symbolic-ref", "rev-list", "merge-base", "cat-file", "remote", "ls-tree":
 	case "config":
 		args = append([]string{"config", "--no-includes"}, args[1:]...)
 	default:
@@ -123,6 +135,82 @@ func Git(ctx context.Context, dir string, args ...string) (string, bool) {
 }
 
 var oid = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// ValidObjectID accepts a complete SHA-1 or SHA-256 object name.
+func ValidObjectID(name string) bool { return oid.MatchString(name) }
+
+// GitRef reads a single exact ref. An absent ref is a successful empty
+// listing. A failed version check or a failed lookup is an error.
+func GitRef(ctx context.Context, dir, ref string) (string, bool) {
+	if !strings.HasPrefix(ref, "refs/") || !filepath.IsLocal(ref) || filepath.Clean(ref) != ref || strings.ContainsAny(ref, "*?[\\") {
+		return "", false
+	}
+	// Git silently skips some broken loose refs (including FIFOs). A
+	// successful empty listing alone cannot prove that a branch is unborn.
+	common, ok := Git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if !ok || !filepath.IsAbs(common) {
+		return "", false
+	}
+	// Packed refs belong to the common Git directory, even in a linked
+	// worktree. A device here can look like an empty file to Git.
+	if packed, err := localfile.Open(filepath.Join(common, "packed-refs")); err == nil {
+		packed.Close()
+	} else if !os.IsNotExist(err) {
+		return "", false
+	}
+	st, err := os.Lstat(filepath.Join(common, ref))
+	loose := err == nil && st.Mode().IsRegular()
+	if err == nil {
+		if !loose && !st.IsDir() {
+			return "", false
+		}
+	} else if !os.IsNotExist(err) && !errors.Is(err, syscall.ENOTDIR) {
+		// An existing ref such as origin/topic precludes origin/topic/sub.
+		return "", false
+	}
+	line, ok := isolatedGit(ctx, dir, nil, "for-each-ref", "--format=%(refname) %(objectname)", "--count=1", "--", ref)
+	if !ok || line == "" {
+		return "", ok && !loose
+	}
+	name, hash, found := strings.Cut(line, " ")
+	if !found || !ValidObjectID(hash) {
+		return "", false
+	}
+	// The argument also matches refs under the named directory.
+	if strings.HasPrefix(name, ref+"/") {
+		return "", !loose
+	}
+	return hash, name == ref
+}
+
+// GitHead identifies an unborn branch only after Git both names that
+// branch and reports that it has no ref. A detached HEAD needs a commit.
+func GitHead(ctx context.Context, dir string) (branch, head string, ok bool) {
+	if _, ok := GitVersion(ctx, dir); !ok {
+		return "", "", false
+	}
+	branch, ok = isolatedGit(ctx, dir, nil, "branch", "--show-current")
+	if !ok {
+		return "", "", false
+	}
+	if branch != "" {
+		ref := "refs/heads/" + branch
+		head, ok = GitRef(ctx, dir, ref)
+		if ok && head == "" {
+			// An empty listing can omit a packed ref or name the wrong
+			// branch. Check the symbolic target and the exact local branch.
+			// Resolving HEAD as a revision could pick a tag named HEAD.
+			target, named := isolatedGit(ctx, dir, nil, "symbolic-ref", "HEAD")
+			listed, read := isolatedGit(ctx, dir, nil, "branch", "--list", "--format=%(refname)", "--", branch)
+			ok = named && target == ref && read && listed == ""
+		}
+		return branch, head, ok
+	}
+	// An empty branch query is not proof of detachment. Resolve only
+	// the exact HEAD ref, never a tag of the same name.
+	head, ok = isolatedGit(ctx, dir, nil, "show-ref", "--verify", "--hash", "--", "HEAD")
+	return "", head, ok && ValidObjectID(head)
+}
 
 // GitStatus uses a disposable Git directory. The working tree, objects and
 // index supply data, but no checkout config is loaded. In particular, a
@@ -152,7 +240,7 @@ func GitStatus(ctx context.Context, dir, head string) (string, bool) {
 	defer os.RemoveAll(scratch)
 	if head == "" {
 		head = "ref: refs/heads/unborn"
-	} else if !oid.MatchString(head) {
+	} else if !ValidObjectID(head) {
 		return "", false
 	}
 	if os.Mkdir(filepath.Join(scratch, "refs"), 0700) != nil ||
@@ -176,12 +264,11 @@ func GitStatus(ctx context.Context, dir, head string) (string, bool) {
 	} else if !os.IsNotExist(err) {
 		return "", false
 	}
-	args := []string{}
-	if mode, ok := Git(ctx, dir, "config", "--local", "--bool", "--get", "core.filemode"); ok && (mode == "true" || mode == "false") {
-		args = append(args, "-c", "core.filemode="+mode)
+	mode, ok := Git(ctx, dir, "config", "--local", "--bool", "--default=true", "--get", "core.filemode")
+	if !ok || (mode != "true" && mode != "false") {
+		return "", false
 	}
-	args = append(args, "status", "--porcelain=v1", "--ignore-submodules=dirty")
-	return isolatedGit(ctx, scratch, env, args...)
+	return isolatedGit(ctx, scratch, env, "-c", "core.filemode="+mode, "status", "--porcelain=v1", "--ignore-submodules=dirty")
 }
 
 // Only contact a GitHub origin using its literal host and repository path.
@@ -189,9 +276,23 @@ func GitStatus(ctx context.Context, dir, head string) (string, bool) {
 // rewrite, or an SSH program. Other origins use the local tracking ref.
 var githubURL = regexp.MustCompile(`^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+/?$`)
 
-func GitTip(ctx context.Context, dir, branch string) (string, bool) {
-	remote, ok := Git(ctx, dir, "config", "--local", "--get-all", "remote.origin.url")
-	if !ok || !githubURL.MatchString(remote) || strings.Contains(remote, "/..") || strings.HasSuffix(strings.TrimSuffix(remote, "/"), "/.") {
+// GitOrigin distinguishes an unconfigured origin from a failed local
+// query. Listing names keeps unrelated config values out of the output.
+func GitOrigin(ctx context.Context, dir string) (string, bool) {
+	names, ok := Git(ctx, dir, "config", "--local", "--name-only", "--null", "--list")
+	if !ok {
+		return "", false
+	}
+	for name := range strings.SplitSeq(names, "\x00") {
+		if name == "remote.origin.url" {
+			return Git(ctx, dir, "config", "--local", "--get-all", name)
+		}
+	}
+	return "", true
+}
+
+func GitTip(ctx context.Context, dir, remote, branch string) (string, bool) {
+	if !githubURL.MatchString(remote) || strings.Contains(remote, "/..") || strings.HasSuffix(strings.TrimSuffix(remote, "/"), "/.") {
 		return "", false
 	}
 	scratch, err := gitScratch(dir)
@@ -206,9 +307,9 @@ func GitTip(ctx context.Context, dir, branch string) (string, bool) {
 		env = append(env, "GIT_ALLOW_PROTOCOL=ssh", "GIT_SSH_COMMAND=ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oUpdateHostKeys=no")
 	}
 	ref := "refs/heads/" + branch
-	out, ok := isolatedGit(ctx, scratch, env, "-c", "http.followRedirects=false", "ls-remote", "--refs", "--exit-code", "--", remote, ref)
+	out, ok := gitOutput(ctx, scratch, 30*time.Second, isolatedEnv(env), "-c", "http.followRedirects=false", "ls-remote", "--refs", "--exit-code", "--", remote, ref)
 	hash, name, found := strings.Cut(out, "\t")
-	if !ok || !found || name != ref || !oid.MatchString(hash) {
+	if !ok || !found || name != ref || !ValidObjectID(hash) {
 		return "", false
 	}
 	return hash, true

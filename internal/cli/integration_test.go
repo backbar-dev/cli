@@ -156,6 +156,28 @@ func TestDeployWaitAppByXRelease(t *testing.T) {
 	}
 }
 
+// A revision named HEAD can resolve a tag even before the first commit
+// on this branch. Only an explicit release may match the old deployment.
+func TestDeployWaitUnbornBranchWithHeadTag(t *testing.T) {
+	dir := appFixture(t, true, "ci:\n\ttrue\n")
+	release := run(t, dir, "git", "rev-parse", "HEAD")[:12]
+	run(t, dir, "git", "update-ref", "refs/tags/HEAD", "HEAD")
+	run(t, dir, "git", "switch", "--orphan", "draft")
+	write(t, filepath.Join(dir, "go.mod"), "module example.invalid/app\n", 0600)
+	write(t, filepath.Join(dir, "backbar.yaml"), "name: fixture\n", 0600)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Release", release)
+	}))
+	defer srv.Close()
+	args := []string{"deploy", "wait", "--dir", dir, "--url", srv.URL, "--timeout", "0"}
+	if _, env, raw := cli(t, args...); errCode(env) != "USAGE" {
+		t.Errorf("the tag stood in for an absent commit: %s", raw)
+	}
+	if code, _, raw := cli(t, append(args, "--release", release)...); code != 0 {
+		t.Errorf("explicit release: %s", raw)
+	}
+}
+
 func TestDeployWaitAppWithoutHeaderIsUnverifiable(t *testing.T) {
 	dir := appFixture(t, true, "ci:\n\ttrue\n")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("sign in")) }))
