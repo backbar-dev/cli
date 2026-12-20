@@ -135,7 +135,9 @@ func runCheck(ctx context.Context, dir string) (CheckResult, *errs.Error) {
 			planned = append(planned, plannedStep{name: "make " + target, argv: []string{"make", target}})
 		}
 	default:
-		return res, errs.New(errs.WrongRepoKind, "Run backbar check in a server repo, an app or a static site.", "a %s directory has no checks to run", info.Kind)
+		return res, errs.New(errs.WrongRepoKind,
+			"Run backbar check in a server repository, Gas app or Block site. "+otherAppHint,
+			"backbar check cannot select checks for %s", tilde(info.Root))
 	}
 	if len(planned) == 0 {
 		return res, errs.New(errs.WrongRepoKind, "The Makefile defines none of the targets backbar runs (ci; or test, lint and check-generated; or check).", "no checks found")

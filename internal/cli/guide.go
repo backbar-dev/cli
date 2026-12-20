@@ -20,6 +20,8 @@ type GuideResult struct {
 	Text        string    `json:"text"`
 }
 
+const otherAppHint = "For other apps, check backbar.yaml with backbar lint. Follow the app's own guide for setup and tests."
+
 const guideFooter = `
 
 Every command takes --json, and its output carries schema_version. backbar
@@ -49,10 +51,13 @@ var guides = map[string]string{
 wraps the scripts each repository already carries, so those scripts remain the
 source of truth, and it gives them one stable interface for coding agents.
 Run backbar guide inside a repository for the guidance that applies to it, or
-choose a topic. Use app, site or server for an installation. Use gas, block,
-label, circuit, machine, interlock, induction, monitor or examples for
-maintenance. Use engineering for the shared workflow, security for safety
-rules and empty for starting a project.` + guideFooter,
+choose a topic. Use app for a Gas app, site for a Block site or server for
+a server repository. For other apps, check backbar.yaml with backbar lint.
+Follow the app's own guide for setup and tests.
+
+Use gas, block, label, circuit, machine, interlock, induction, monitor or
+examples for maintenance. Use engineering for the shared workflow, security
+for safety rules and empty for starting a project.` + guideFooter,
 
 	"app": `Building a Gas app
 Read AGENTS.md and docs/DECISIONS.md where present. After route changes,
