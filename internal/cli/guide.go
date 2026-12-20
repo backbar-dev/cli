@@ -143,16 +143,27 @@ Already running a server? Run backbar doctor first. It checks this machine's too
 and it checks that the server answers through its admin alias. backbar status
 compares the live release with the origin's tip and shows the result of
 auto-deploy.service and the last conformance check. For a deploy resumed
-at boot, see “Knowing a deploy has finished” in scaffold/docs/16. backbar check runs the
-server file, inventory and Caddy route checks before a commit. For copies
-with backbar.yaml it also checks their decisions and generated files. Preview the selected setup.sh with backbar init --plan. Run
-backbar init for its checklist. For structured steps on a scaffold supporting
+at boot, see “Knowing a deploy has finished” in scaffold/docs/16.
+
+Preview the selected setup.sh with backbar init --plan. Run backbar init
+for its checklist. For structured steps on a scaffold supporting
 JSON, use backbar init --checklist --json. Read result.checklist.next and
 the matching step. Leave steps marked blocked-on-human to the owner.
 
-A server deploys only signed commits that reach main. An agent prepares the
-change and the owner signs and pushes it. Once it is pushed, backbar deploy
-wait waits until the release tree points at the new commit.` + learn + guideFooter,
+Use backbar check as you work. It checks server files, inventory and
+Caddy routes. For copies with backbar.yaml it also checks decisions and
+generated files.
+
+A server deploys only signed commits that reach main. To prepare the
+change for the owner, follow “Pushing a change” in scaffold/docs/16.
+Review the whole working tree before running the preparation step.
+
+python3 scripts/server-push check
+
+The command stages every change and records the tree’s hash when the
+checks pass.
+The owner signs and pushes. Then use backbar deploy wait to follow the
+release.` + learn + guideFooter,
 
 	"empty": startingGuide() + guideFooter,
 
