@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -187,11 +188,32 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 			res.Next = []string{"setup.sh names the next step in output_tail. A step marked for a person is theirs to do; stop and ask."}
 			return res, errs.New(errs.InitPending, "Read output_tail for the next step.", "setup.sh reports a pending step")
 		default:
-			return res, errs.New(errs.InitFailed, "Read output_tail for the cause.", "setup.sh exited %d", s.ExitCode)
+			return res, serverSetupError(ctx, res, false)
 		}
 	}
 	return res, errs.New(errs.WrongRepoKind, "Run backbar init in a server repo, an app, a static site or an empty directory.",
 		"%s is not a kind of repository backbar knows", tilde(info.Root))
+}
+
+// Theatre's top-level setup.sh can exist in a clone without its scaffold.
+// Diagnose a failed handoff only. Older servers can have their own script.
+func serverSetupError(ctx context.Context, res InitResult, checklist bool) *errs.Error {
+	code := res.Step.ExitCode
+	if code == 127 && res.Step.Command[1] == "scripts/setup.sh" {
+		root := res.Repo.Root
+		if files, err := os.ReadDir(filepath.Join(root, "scaffold")); err == nil && len(files) == 0 {
+			entry, ok := git(ctx, root, "ls-tree", "HEAD", "--", "scaffold")
+			if ok && strings.HasPrefix(entry, "160000 commit ") {
+				return errs.New(errs.InitFailed,
+					"From the server repository root, run git submodule update --init --checkout -- scaffold and repeat the setup command.",
+					"setup.sh exited %d with the scaffold submodule empty", code)
+			}
+		}
+	}
+	if checklist {
+		return errs.New(errs.InitFailed, "Run backbar init for the plain checklist and check the scaffold version.", "setup.sh returned no consistent schema 1 checklist (exit %d)", code)
+	}
+	return errs.New(errs.InitFailed, "Read output_tail for the cause.", "setup.sh exited %d", code)
 }
 
 func printInit(w io.Writer, r InitResult) {

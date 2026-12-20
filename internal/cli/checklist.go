@@ -79,7 +79,7 @@ func runChecklist(ctx context.Context, res InitResult, argv []string) (InitResul
 	res.Step, res.Action = step, "handed_over"
 	var checklist SetupChecklist
 	if json.Unmarshal(stdout.Bytes(), &checklist) != nil || !checklist.valid(r.ExitCode) {
-		return res, errs.New(errs.InitFailed, "Run backbar init for the plain checklist and check the scaffold version.", "setup.sh returned no consistent schema 1 checklist (exit %d)", r.ExitCode)
+		return res, serverSetupError(ctx, res, true)
 	}
 	res.Checklist = &checklist
 	if checklist.Complete {
