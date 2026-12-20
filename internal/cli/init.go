@@ -82,7 +82,7 @@ func setupGuidance(kind repo.Kind) []string {
 			"What should people call the app (--title), and which organisation runs it (--organisation)?",
 			"What is the most sensitive information the app will hold (--data-class), and which time zone should dates use (--time-zone)?",
 			"Who should people contact (--contact and --contact-email)? Confirm what can appear in the project.",
-			"Check the GitHub owner, repository and reviewer (--owner, --repo, --codeowner). Review the app name, address, module and design (--name, --subdomain, --module, --pack).",
+			"Check the GitHub owner, repository and reviewer (--owner, --repo, --codeowner). Review the app name, module and design (--name, --module, --pack).",
 		}
 	case repo.Static:
 		questions = []string{
