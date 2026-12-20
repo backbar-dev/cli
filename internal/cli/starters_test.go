@@ -95,6 +95,10 @@ func TestNewServerGuide(t *testing.T) {
 			if !ok || strings.Contains(before, "backbar doctor") || !strings.Contains(after, "backbar doctor") {
 				t.Fatal(raw)
 			}
+			// A named topic also works before the person has a checkout.
+			if strings.Contains(before, "CLAUDE.md") || !strings.Contains(after, "scaffold/docs/16-working-on-a-server.md") {
+				t.Fatal(raw)
+			}
 		}
 	}
 }

@@ -411,7 +411,7 @@ func TestContextAndGuideFollowTheRepository(t *testing.T) {
 	}
 	_, env, _ = cli(t, "guide", "--dir", app)
 	text := get(env, "result", "text").(string)
-	if get(env, "result", "topic") != "app" || strings.Contains(text, "This is a server repo") {
+	if get(env, "result", "topic") != "app" || !strings.HasPrefix(text, "Building a Gas app") {
 		t.Errorf("guide in an app repo gave %v", get(env, "result", "topic"))
 	}
 	srv := serverFixture(t, "")
