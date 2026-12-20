@@ -191,8 +191,9 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 			return res, serverSetupError(ctx, res, false)
 		}
 	}
-	return res, errs.New(errs.WrongRepoKind, "Run backbar init in a server repo, an app, a static site or an empty directory.",
-		"%s is not a kind of repository backbar knows", tilde(info.Root))
+	return res, errs.New(errs.WrongRepoKind,
+		"Run backbar init in a server repository, Gas app, Block site or empty directory. "+otherAppHint,
+		"backbar init cannot select a setup script for %s", tilde(info.Root))
 }
 
 // Theatre's top-level setup.sh can exist in a clone without its scaffold.

@@ -44,9 +44,15 @@ func TestDeclaredAppWithoutGas(t *testing.T) {
 			t.Fatal(raw)
 		}
 	}
-	code, env, raw = cli(t, "init", "--plan", "--dir", dir)
-	if code != 2 || errCode(env) != "WRONG_REPO_KIND" || get(env, "result", "action") != "none" {
-		t.Fatal(raw)
+	for _, args := range [][]string{{"init", "--plan"}, {"check"}} {
+		code, env, raw = cli(t, append(args, "--dir", dir)...)
+		if code != 2 || errCode(env) != "WRONG_REPO_KIND" || (args[0] == "init" && get(env, "result", "action") != "none") {
+			t.Fatal(raw)
+		}
+		hint, _ := get(env, "error", "remediation").(string)
+		if !strings.Contains(hint, "backbar lint") {
+			t.Errorf("%s gave no way to check the declaration: %s", args[0], hint)
+		}
 	}
 }
 
