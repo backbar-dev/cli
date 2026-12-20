@@ -657,14 +657,31 @@ func TestInitFailureAfterRename(t *testing.T) {
 				write(t, filepath.Join(dir, "hugo.toml"), "", 0644)
 				rename = "echo 'slug: club' > site.yaml"
 			}
-			write(t, filepath.Join(dir, "scripts/init.sh"), rename+"\necho 'test failed'\nexit 7\n", 0755)
+			script := filepath.Join(dir, "scripts/init.sh")
+			write(t, script, rename+"\necho 'test failed'\nexit 7\n", 0755)
 			code, env, raw := cli(t, "init", "--dir", dir)
 			if code != 1 || errCode(env) != "INIT_FAILED" || get(env, "result", "repo", "initialised") != true || get(env, "result", "step", "exit_code") != float64(7) || !strings.Contains(raw, "will skip setup") || !strings.Contains(raw, "test failed") {
 				t.Fatal(raw)
 			}
+			hint, _ := get(env, "error", "remediation").(string)
+			if strings.Contains(hint, "run bash scripts/init.sh") != (kind == "site") {
+				t.Fatal(hint)
+			}
 			var out bytes.Buffer
 			if Main([]string{"init", "--dir", dir}, &out, &out) != 0 || !strings.Contains(out.String(), "No setup script ran") || strings.Contains(out.String(), "already been set up") {
 				t.Fatal(out.String())
+			}
+			if strings.Contains(out.String(), "If setup stopped during make check") != (kind == "site") {
+				t.Fatal(out.String())
+			}
+			if kind == "site" {
+				if err := os.Remove(script); err != nil {
+					t.Fatal(err)
+				}
+				out.Reset()
+				if Main([]string{"init", "--dir", dir}, &out, &out) != 0 || !strings.Contains(out.String(), "Run backbar check") || strings.Contains(out.String(), "run bash scripts/init.sh") {
+					t.Fatal(out.String())
+				}
 			}
 		})
 	}
