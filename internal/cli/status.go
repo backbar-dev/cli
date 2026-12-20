@@ -259,7 +259,7 @@ func printStatus(w io.Writer, r StatusResult) {
 	fmt.Fprintf(w, "  live release %s (release tree %v), origin tip live: %s\n", shortSHA(s.LiveCommit), s.ReleaseTree, yesNo(r.Remote.LiveIsOriginTip))
 	fmt.Fprintf(w, "  auto-deploy %s, last result %s; last deploy line: %s (%s)\n", s.AutoDeploy.ActiveState, s.AutoDeploy.Result, s.LastDeployLine, s.LastOutcome)
 	if s.Held != "" {
-		fmt.Fprintf(w, "  held after a rollback: %s\n", shortSHA(s.Held))
+		fmt.Fprintf(w, "  held commit %s\n", shortSHA(s.Held))
 	}
 	fmt.Fprintf(w, "  host layer applied %s, current: %s\n", shortSHA(s.HostApplied), yesNo(r.Remote.HostLayerCurrent))
 	if s.Conformance.Available {
