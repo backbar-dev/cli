@@ -98,3 +98,30 @@ func TestServerChecklistCompletion(t *testing.T) {
 		}
 	}
 }
+
+func TestServerInitWithoutScaffoldCheckout(t *testing.T) {
+	dir := t.TempDir()
+	initRepo(t, dir)
+	write(t, filepath.Join(dir, "docker-compose.yml"), "include: []\n", 0644)
+	write(t, filepath.Join(dir, "apps/example"), "", 0644)
+	shim := filepath.Join(dir, "scripts/setup.sh")
+	write(t, shim, "exec bash \"$SERVER_ROOT/scaffold/scripts/server/setup.sh\" \"$@\"\n", 0755)
+	pin := commitAll(t, dir, "server")
+	run(t, dir, "git", "update-index", "--add", "--cacheinfo", "160000,"+pin+",scaffold")
+	run(t, dir, "git", "commit", "-qm", "pin scaffold")
+	if err := os.Mkdir(filepath.Join(dir, "scaffold"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "--dir", dir}, {"init", "--dir", dir, "--checklist"}} {
+		code, env, raw := cli(t, args...)
+		if code != 1 || errCode(env) != "INIT_FAILED" || get(env, "result", "step", "exit_code") != float64(127) ||
+			!strings.Contains(fmt.Sprint(get(env, "error", "remediation")), "git submodule update --init --checkout -- scaffold") {
+			t.Errorf("missing scaffold: %s", raw)
+		}
+	}
+	// A server with its own setup script can still use it.
+	write(t, shim, "exit 0\n", 0755)
+	if code, _, raw := cli(t, "init", "--dir", dir); code != 0 {
+		t.Fatal(raw)
+	}
+}
