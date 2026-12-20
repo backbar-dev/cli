@@ -135,8 +135,9 @@ well.
 
 Already running a server? Run backbar doctor first. It checks this machine's tools and signing settings,
 and it checks that the server answers through its admin alias. backbar status
-shows the commit the server is running against the origin's tip, the last
-deploy's result and the last conformance check. backbar check runs the
+compares the live release with the origin's tip and shows the result of
+auto-deploy.service and the last conformance check. For a deploy resumed
+at boot, see “Knowing a deploy has finished” in scaffold/docs/16. backbar check runs the
 server file, inventory and Caddy route checks before a commit. For copies
 with backbar.yaml it also checks their decisions and generated files. Preview the selected setup.sh with backbar init --plan. Run
 backbar init for its checklist. For structured steps on a scaffold supporting

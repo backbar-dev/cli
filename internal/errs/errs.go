@@ -81,7 +81,7 @@ var catalogue = map[Code]Spec{
 	EmptyRepo:           {EmptyRepo, ExitPending, false, false, true, "The directory is empty; a person chooses the template and creates the repository."},
 	DeployTimeout:       {DeployTimeout, ExitTransient, true, false, false, "The intended release was not serving before the time limit."},
 	DeployFailed:        {DeployFailed, ExitFinding, false, true, true, "The server tried the deploy and it failed; a fix goes out as a new signed commit."},
-	DeployHeld:          {DeployHeld, ExitPending, false, false, true, "The server holds this commit after a rollback; only an administrator can release the hold."},
+	DeployHeld:          {DeployHeld, ExitPending, false, false, true, "The server holds this commit. Only an administrator can release the hold."},
 	CommitNotPushed:     {CommitNotPushed, ExitPending, false, false, true, "The intended commit is not on the deploy branch; a release is pushed and signed by a person."},
 	ReleaseUnverifiable: {ReleaseUnverifiable, ExitUsage, false, true, false, "Nothing backbar can read names the serving release (no X-Release header and no server repo)."},
 	HostRefused:         {HostRefused, ExitFinding, false, false, true, "The Git host refused to read or change the repository, usually because the account does not administer it; a person with that right runs the command."},
