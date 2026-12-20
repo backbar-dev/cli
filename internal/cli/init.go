@@ -38,6 +38,8 @@ type InitResult struct {
 	Next      []string        `json:"next"`
 }
 
+const blockSetupRecovery = "If setup stopped during make check, fix the reported problem and run bash scripts/init.sh from the site root. For an earlier failure, review the unfinished changes first."
+
 func initCmd(a *app) *cobra.Command {
 	var plan, checklist bool
 	cmd := &cobra.Command{
@@ -130,6 +132,9 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 	case repo.App, repo.Static:
 		if info.Initialised {
 			res.Next = []string{"The manifest no longer uses the template name. No setup script ran. Run backbar check to verify the project."}
+			if info.Kind == repo.Static && exists(info.Root, "scripts", "init.sh") {
+				res.Next = []string{"No setup script ran.", blockSetupRecovery}
+			}
 			return res, nil
 		}
 		if !exists(info.Root, "scripts", "init.sh") {
@@ -147,6 +152,9 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 				res.Repo = after
 				res.Next = []string{"Setup stopped after the manifest changed. Running backbar init again here will skip setup."}
 				hint = "Keep this copy and review the failed step. Fix the cause and run backbar check, or retry setup in a fresh copy of the template."
+				if after.Kind == repo.Static && exists(after.Root, "scripts", "init.sh") {
+					hint = blockSetupRecovery
+				}
 			}
 			return res, errs.New(errs.InitFailed, hint, "scripts/init.sh exited %d", s.ExitCode)
 		}
