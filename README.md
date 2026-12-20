@@ -149,9 +149,10 @@ command's flags.
 
 ## Check an app declaration offline
 
-Run `backbar lint --dir ./my-app` from a parent directory or `backbar lint`
-inside the app. The only file it reads there is `backbar.yaml`. You can call
-it from `make ci` without starting the build again.
+Run `backbar lint` in the directory containing `backbar.yaml`. From the
+parent directory, run `backbar lint --dir ./my-app`. Both commands read
+only the app’s `backbar.yaml`. You can call `backbar lint` from `make ci`
+without starting the build again.
 
 A pass means the file matches the draft schema and its local references
 agree. The server still needs to check its grants and the actual workloads.
