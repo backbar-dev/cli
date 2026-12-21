@@ -36,6 +36,9 @@ func TestGuideOrigins(t *testing.T) {
 
 func TestGuideSelection(t *testing.T) {
 	app := appFixture(t, true, "ci:\n\ttrue\n")
+	declared := appFixture(t, true, "ci: check\ncheck:\nserve:\n")
+	write(t, filepath.Join(declared, "site.yaml"), "slug: club\n", 0644)
+	write(t, filepath.Join(declared, "hugo.toml"), "", 0644)
 	site := t.TempDir()
 	initRepo(t, site)
 	write(t, filepath.Join(site, "site.yaml"), "slug: club\n", 0644)
@@ -48,6 +51,10 @@ func TestGuideSelection(t *testing.T) {
 		{app, "backbar-dev/gas", "app", "app", "app"},
 		{app, "backbar-dev/monitor", "", "app", "monitor"},
 		{app, "club/gas", "", "app", "app"},
+		{declared, "club/handbook", "", "app", "site"},
+		{declared, "club/handbook", "site", "app", "site"},
+		{declared, "club/handbook", "app", "app", "app"},
+		{declared, "backbar-dev/block", "", "app", "block"},
 		{site, "backbar-dev/block", "", "site", "block"},
 		{site, "club/block", "", "site", "site"},
 		{site, "club/block", "engineering", "site", "engineering"},
@@ -67,6 +74,14 @@ func TestGuideSelection(t *testing.T) {
 		var out, stderr bytes.Buffer
 		if Main(args, &out, &stderr) != 0 || out.String() != get(env, "result", "text").(string)+"\n" {
 			t.Fatalf("%+v inconsistent text output: %s", tc, stderr.String())
+		}
+		if tc.topic == "site" {
+			text := out.String()
+			if !strings.Contains(text, "make serve") || strings.Contains(text, "docs/STANDALONE.md") ||
+				strings.Contains(text, "make snippet") != (tc.dir == site) ||
+				strings.Contains(text, "image reference pinned by digest") != (tc.dir == declared) {
+				t.Fatalf("%+v incorrect site guidance: %s", tc, text)
+			}
 		}
 	}
 }

@@ -543,6 +543,8 @@ func TestContextLocalCommands(t *testing.T) {
 		want []string
 	}{
 		{app, []string{"doctor", "run", "ci", "image"}},
+		{appFixture(t, true, "serve:\ncheck:\nci: check\n"), []string{"serve", "ci"}},
+		{appFixture(t, true, "run:\nserve:\n"), []string{"run"}},
 		{appFixture(t, true, "lint test:\ncheck-generated:\nimage:\n"), []string{"test", "lint", "check-generated", "image"}},
 		{site, []string{"serve", "check"}},
 		{appFixture(t, true, ".PHONY: run\n# run:\nrun := disabled\n"), nil},

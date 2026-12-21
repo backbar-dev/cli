@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/backbar-dev/cli/internal/errs"
+	"github.com/backbar-dev/cli/internal/repo"
 )
 
 // GuideResult is the output of backbar guide.
@@ -34,6 +35,19 @@ backbar never prompts, holds no credentials and has no --force. A refusal
 stands until its cause has been fixed. backbar context shows what backbar
 believes this checkout can do; that list is advisory, and the real limits are
 the owner's signing key and the server's own checks.`
+
+const siteIntro = `Building a Block site
+Read AGENTS.md and docs/CONTENT.md where present. After changing site.yaml,
+run make access. Check pages, navigation and feeds for each audience.
+For template work see backbar guide block. For packs see backbar guide label.
+
+Run backbar check before every commit.`
+
+const imageHandover = `If CI publishes an image after checks pass on main, check its digest against
+the release commit. Give the platform owner the reviewed backbar.yaml
+and the image reference pinned by digest. The platform owner records the
+decisions for each copy in backbar-decisions.yaml. Wait for the supported
+server release before registration or deployment.`
 
 var guides = map[string]string{
 	"engineering": engineeringGuide,
@@ -93,11 +107,7 @@ For a first deployment, read docs/DEPLOYING.md. Agree on the web address,
 roles and outside services with the app owner. Use setting names only and
 leave out their values.
 
-Once CI passes on main and publishes the image, check the digest against
-the release commit. Give the platform owner the reviewed backbar.yaml
-and the image reference pinned by digest. The platform owner records the
-decisions for each copy in backbar-decisions.yaml. Wait for the supported
-server release before registration or deployment. For an older app with
+` + imageHandover + ` For an older app with
 a make handover target, follow that app’s deployment guide.
 
 The server owner signs the server change that selects the image. From the
@@ -120,12 +130,7 @@ backbar deploy wait --url https://rooms.example.com/readyz --release room-v1 --r
 Check records saved before and after the update. Switching images does
 not undo database writes.` + learn + guideFooter,
 
-	"site": `Building a Block site
-Read AGENTS.md and docs/CONTENT.md where present. After changing site.yaml,
-run make access. Check pages, navigation and feeds for each audience.
-For template work see backbar guide block. For packs see backbar guide label.
-
-Run backbar check before every commit. It runs make check, which validates
+	"site": siteIntro + ` It runs make check, which validates
 site.yaml, builds the site and looks for leaks. If the site has not been set up
 yet, preview scripts/init.sh with backbar init --plan -- followed by the
 site options. Omit --plan to run setup.
@@ -221,9 +226,12 @@ func guideCmd(a *app) *cobra.Command {
 			if err == nil {
 				res.ProjectType, _ = describeProject(info)
 			}
-			// The app guide describes Gas commands. Select it automatically
-			// only for a checkout with the corresponding template.
+			// A declared Block site is deployed as an app but still edited with Hugo.
+			declaredSite := info.Manifest == repo.AppManifest && exists(info.Root, "site.yaml") && exists(info.Root, "hugo.toml")
 			res.Topic = projectType(info.Kind)
+			if declaredSite {
+				res.Topic = "site"
+			}
 			if len(args) == 0 && info.IsGit {
 				if origin, ok := git(c.Context(), info.Root, "config", "--local", "--get", "remote.origin.url"); ok {
 					if topic := originTopic(origin); topic != "" {
@@ -238,6 +246,11 @@ func guideCmd(a *app) *cobra.Command {
 				res.Topic = args[0]
 			}
 			text, ok := guides[res.Topic]
+			if declaredSite && res.Topic == "site" {
+				text = siteIntro + ` Use make serve to preview the site locally.
+
+` + imageHandover + learn + guideFooter
+			}
 			res.Text = text
 			if res.Topic == "empty" {
 				res.Starters = starters
