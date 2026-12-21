@@ -77,7 +77,8 @@ func TestGuideSelection(t *testing.T) {
 		}
 		if tc.topic == "site" {
 			text := out.String()
-			if !strings.Contains(text, "make serve") || strings.Contains(text, "docs/STANDALONE.md") ||
+			if !strings.Contains(text, "make serve") || !strings.Contains(text, "make build to refresh public/") ||
+				strings.Contains(text, "docs/STANDALONE.md") ||
 				strings.Contains(text, "make snippet") != (tc.dir == site) ||
 				strings.Contains(text, "image reference pinned by digest") != (tc.dir == declared) {
 				t.Fatalf("%+v incorrect site guidance: %s", tc, text)

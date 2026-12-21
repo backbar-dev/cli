@@ -134,7 +134,9 @@ func readContext(ctx context.Context, dir, aliasFlag string) (ContextResult, err
 		if res.Name == "" {
 			res.Name = yamlScalar(filepath.Join(info.Root, info.Manifest), "name")
 		}
-		capab("publish_image", hasRemote, "image publication needs an origin remote and a CI workflow that publishes the image")
+		// Adding a declaration preserves Block's site checks. It does not
+		// install the image publishing workflow that comes with Gas.
+		capab("publish_image", hasRemote && !isDeclaredSite(info), "image publication needs an origin remote and a CI workflow that publishes the image")
 		capab("request_deployment", hasRemote, "a deployment is requested by proposing the new digest to the server repo; the server's owner signs it")
 		capab("approve_capabilities", false, "an app's permissions are approved in the server repo, by the owner's signature")
 		capab("modify_infrastructure", false, "an app repo holds no infrastructure")

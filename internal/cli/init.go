@@ -140,7 +140,7 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 
 	case repo.App, repo.Static:
 		if info.Initialised {
-			res.Next = []string{"The manifest no longer uses the template name. No setup script ran. Run " + setupCheck(info) + " to verify the project."}
+			res.Next = []string{"No setup script ran. Run " + setupCheck(info) + " to verify the project."}
 			if info.Kind == repo.Static && exists(info.Root, "scripts", "init.sh") {
 				res.Next = []string{"No setup script ran.", blockSetupRecovery}
 			}
