@@ -302,8 +302,10 @@ For apps and sites, `repo.initialised` means the template name has changed.
 A script can change that name before its tests fail. On `INIT_FAILED`,
 read `result.step.output_tail` and `result.next`. If the name changed,
 another `init` in the same copy exits 0 with no step and does no work.
-Keep your changes. Fix the cause and run `backbar check`, or start again
-in a fresh copy.
+Keep your changes. If Gas stopped at its final tests, fix the cause and
+run `make test` in the same copy. This repeats the setup checks. Use
+`backbar check` for the full project checks. For a site that stopped at
+`make check`, fix the cause and run `bash scripts/init.sh` from the site root.
 
 A preview does not run the script,
 validate its inputs or check server readiness. Arguments are visible in the

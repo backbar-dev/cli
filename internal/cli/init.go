@@ -40,6 +40,15 @@ type InitResult struct {
 
 const blockSetupRecovery = "If setup stopped during make check, fix the reported problem and run bash scripts/init.sh from the site root. For an earlier failure, review the unfinished changes first."
 
+// Gas removes init.sh after generating the app, just before its final
+// vet and test commands. The full CI target can require committed files.
+func setupCheck(info repo.Info) string {
+	if info.Kind == repo.App && !exists(info.Root, "scripts", "init.sh") && makeTargets(info.Root)["test"] {
+		return "make test"
+	}
+	return "backbar check"
+}
+
 func initCmd(a *app) *cobra.Command {
 	var plan, checklist bool
 	cmd := &cobra.Command{
@@ -131,7 +140,7 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 
 	case repo.App, repo.Static:
 		if info.Initialised {
-			res.Next = []string{"The manifest no longer uses the template name. No setup script ran. Run backbar check to verify the project."}
+			res.Next = []string{"The manifest no longer uses the template name. No setup script ran. Run " + setupCheck(info) + " to verify the project."}
 			if info.Kind == repo.Static && exists(info.Root, "scripts", "init.sh") {
 				res.Next = []string{"No setup script ran.", blockSetupRecovery}
 			}
@@ -154,7 +163,7 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 			hint := "Review the failed step and local changes before retrying setup."
 			if res.Repo.Initialised {
 				res.Next = []string{"Setup stopped after the manifest changed. Running backbar init again here will skip setup."}
-				hint = "Keep this copy and review the failed step. Fix the cause and run backbar check, or retry setup in a fresh copy of the template."
+				hint = "Keep this copy and review the failed step. Fix the cause and run " + setupCheck(res.Repo) + ", or retry setup in a fresh copy of the template."
 				if res.Repo.Kind == repo.Static && exists(res.Repo.Root, "scripts", "init.sh") {
 					hint = blockSetupRecovery
 				}
