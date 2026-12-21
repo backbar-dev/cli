@@ -140,7 +140,13 @@ func runCheck(ctx context.Context, dir string) (CheckResult, *errs.Error) {
 			"backbar check cannot select checks for %s", tilde(info.Root))
 	}
 	if len(planned) == 0 {
-		return res, errs.New(errs.WrongRepoKind, "The Makefile defines none of the targets backbar runs (ci; or test, lint and check-generated; or check).", "no checks found")
+		hint := "For a Gas app, check the Makefile for ci, test, lint or check-generated."
+		if info.Kind == repo.Static {
+			hint = "For a Block site, look for the check target in the site's Makefile."
+		} else if info.Manifest == repo.AppManifest {
+			hint += " " + otherAppHint
+		}
+		return res, errs.New(errs.WrongRepoKind, hint, "no supported Makefile checks found")
 	}
 	ran := 0
 	for _, p := range planned {
