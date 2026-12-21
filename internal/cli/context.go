@@ -41,7 +41,7 @@ func localCommands(info repo.Info) []LocalCommand {
 		}
 	}
 	add("prerequisites", "doctor")
-	if info.Kind == repo.App {
+	if info.Kind == repo.App && targets["run"] {
 		add("preview", "run")
 	} else {
 		add("preview", "serve")
@@ -134,7 +134,7 @@ func readContext(ctx context.Context, dir, aliasFlag string) (ContextResult, err
 		if res.Name == "" {
 			res.Name = yamlScalar(filepath.Join(info.Root, info.Manifest), "name")
 		}
-		capab("publish_image", hasRemote, "an app's CI publishes its image when a commit reaches main; this needs an origin remote")
+		capab("publish_image", hasRemote, "image publication needs an origin remote and a CI workflow that publishes the image")
 		capab("request_deployment", hasRemote, "a deployment is requested by proposing the new digest to the server repo; the server's owner signs it")
 		capab("approve_capabilities", false, "an app's permissions are approved in the server repo, by the owner's signature")
 		capab("modify_infrastructure", false, "an app repo holds no infrastructure")
