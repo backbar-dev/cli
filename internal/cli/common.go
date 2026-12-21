@@ -108,6 +108,11 @@ func detectForHandoff(ctx context.Context, dir string) (repo.Info, *errs.Error) 
 	return info, e
 }
 
+// A declared Block site is deployed as an app but still edited with Hugo.
+func isDeclaredSite(info repo.Info) bool {
+	return info.Manifest == repo.AppManifest && exists(info.Root, "site.yaml") && exists(info.Root, "hugo.toml")
+}
+
 func exists(root string, rel ...string) bool {
 	_, err := os.Stat(filepath.Join(append([]string{root}, rel...)...))
 	return err == nil

@@ -9,7 +9,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/backbar-dev/cli/internal/errs"
-	"github.com/backbar-dev/cli/internal/repo"
 )
 
 // GuideResult is the output of backbar guide.
@@ -41,7 +40,9 @@ Read AGENTS.md and docs/CONTENT.md where present. After changing site.yaml,
 run make access. Check pages, navigation and feeds for each audience.
 For template work see backbar guide block. For packs see backbar guide label.
 
-Run backbar check before every commit.`
+Run backbar check before every commit. Block's make check validates
+site.yaml, builds in a temporary directory by default and checks for leaks.
+Use make serve to preview the site and make build to refresh public/.`
 
 const imageHandover = `If CI publishes an image after checks pass on main, check its digest against
 the release commit. Give the platform owner the reviewed backbar.yaml
@@ -130,15 +131,15 @@ backbar deploy wait --url https://rooms.example.com/readyz --release room-v1 --r
 Check records saved before and after the update. Switching images does
 not undo database writes.` + learn + guideFooter,
 
-	"site": siteIntro + ` It runs make check, which validates
-site.yaml, builds the site and looks for leaks. If the site has not been set up
-yet, preview scripts/init.sh with backbar init --plan -- followed by the
-site options. Omit --plan to run setup.
+	"site": siteIntro + `
 
-Use make serve to preview the site locally. Read docs/DEPLOYING.md with the
-server owner before publishing. Ask whether the server has a site builder
-and, if you want browser editing, an editor service. A fresh Theatre checkout
-includes neither. Run make snippet to print the configuration for the owner.
+If the site has not been set up yet, preview scripts/init.sh with
+backbar init --plan -- followed by the site options. Omit --plan to run setup.
+
+Read docs/DEPLOYING.md with the server owner before publishing.
+Ask whether the server has a site builder and, if you want browser editing,
+an editor service. A fresh Theatre checkout includes neither.
+Run make snippet to print the configuration for the owner.
 Automatic builds on push start once the owner connects the site.` + learn + guideFooter,
 
 	"server": `Working on a server
@@ -226,8 +227,7 @@ func guideCmd(a *app) *cobra.Command {
 			if err == nil {
 				res.ProjectType, _ = describeProject(info)
 			}
-			// A declared Block site is deployed as an app but still edited with Hugo.
-			declaredSite := info.Manifest == repo.AppManifest && exists(info.Root, "site.yaml") && exists(info.Root, "hugo.toml")
+			declaredSite := isDeclaredSite(info)
 			res.Topic = projectType(info.Kind)
 			if declaredSite {
 				res.Topic = "site"
@@ -247,9 +247,7 @@ func guideCmd(a *app) *cobra.Command {
 			}
 			text, ok := guides[res.Topic]
 			if declaredSite && res.Topic == "site" {
-				text = siteIntro + ` Use make serve to preview the site locally.
-
-` + imageHandover + learn + guideFooter
+				text = siteIntro + "\n\n" + imageHandover + learn + guideFooter
 			}
 			res.Text = text
 			if res.Topic == "empty" {

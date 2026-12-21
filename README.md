@@ -298,10 +298,11 @@ has a project name. Exit 1 means the setup script is missing or failed,
 2 means incorrect use or an unknown project, and 3 means an empty
 directory needs a template choice.
 
-For apps and sites, `repo.initialised` means the template name has changed.
-A script can change that name before its tests fail. On `INIT_FAILED`,
-read `result.step.output_tail` and `result.next`. If the name changed,
-another `init` in the same copy exits 0 with no step and does no work.
+For apps and sites, `repo.initialised` means the original template marker
+is gone. A site can keep the name `example-site` after setup. The script
+can replace the marker before its tests fail. On `INIT_FAILED`, read
+`result.step.output_tail` and `result.next`. Once the marker is gone, another
+`init` in the same copy exits 0 without running the script.
 Keep your changes. If Gas stopped at its final tests, fix the cause and
 run `make test` in the same copy. This repeats the setup checks. Use
 `backbar check` for the full project checks. For a site that stopped at

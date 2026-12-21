@@ -291,7 +291,7 @@ func TestInitAppHandsOverNonInteractively(t *testing.T) {
 }
 
 func TestInitSiteReportsTheResultingSlug(t *testing.T) {
-	for _, slug := range []string{"example-site", "club"} {
+	for _, slug := range []string{"example-site", "club", `"example-site"`} {
 		t.Run(slug, func(t *testing.T) {
 			dir := t.TempDir()
 			write(t, filepath.Join(dir, "site.yaml"), "slug: example-site\n", 0644)
@@ -301,6 +301,16 @@ func TestInitSiteReportsTheResultingSlug(t *testing.T) {
 			if code != 0 || get(env, "result", "step", "status") != "passed" ||
 				get(env, "result", "repo", "initialised") != (slug != "example-site") {
 				t.Fatal(raw)
+			}
+			if slug == `"example-site"` {
+				if err := os.Remove(filepath.Join(dir, "scripts/init.sh")); err != nil {
+					t.Fatal(err)
+				}
+				code, env, raw = cli(t, "init", "--dir", dir)
+				if code != 0 || get(env, "result", "step") != nil || !strings.Contains(raw, "No setup script ran") ||
+					strings.Contains(raw, "no longer uses the template name") {
+					t.Fatal(raw)
+				}
 			}
 		})
 	}
@@ -530,6 +540,23 @@ func TestInitPlanText(t *testing.T) {
 	if code != 0 || !strings.Contains(out.String(), `["bash","scripts/init.sh","--yes","--title","Club rota"]`) || strings.Contains(out.String(), "Ran:") {
 		t.Fatalf("exit %d, stdout %s, stderr %s", code, out.String(), errw.String())
 	}
+}
+
+func TestContextDeclaredSite(t *testing.T) {
+	dir := appFixture(t, true, "serve:\ncheck:\nci: check\n")
+	write(t, filepath.Join(dir, "site.yaml"), "slug: club\n", 0644)
+	write(t, filepath.Join(dir, "hugo.toml"), "", 0644)
+	code, env, raw := cli(t, "context", "--dir", dir)
+	if code != 0 || get(env, "result", "project_type") != "app" {
+		t.Fatal(raw)
+	}
+	for _, c := range get(env, "result", "capabilities").([]any) {
+		cap := c.(map[string]any)
+		if cap["name"] == "publish_image" && cap["believed"] == false {
+			return
+		}
+	}
+	t.Fatal(raw)
 }
 
 func TestContextLocalCommands(t *testing.T) {
