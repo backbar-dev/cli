@@ -724,6 +724,26 @@ func TestInitFailureAfterRename(t *testing.T) {
 	}
 }
 
+func TestInitAppFailedFinalTests(t *testing.T) {
+	dir := appFixture(t, false, "ci:\n\ttouch ran-ci\ntest:\n\ttouch ran-test\n")
+	write(t, filepath.Join(dir, "scripts/init.sh"), `sed 's/^name: starterapp$/name: rota/' backbar.yaml > tmp.yaml && mv tmp.yaml backbar.yaml
+rm "$0"
+exit 7
+`, 0755)
+	code, env, raw := cli(t, "init", "--dir", dir)
+	hint, _ := get(env, "error", "remediation").(string)
+	if code != 1 || errCode(env) != "INIT_FAILED" || !strings.Contains(hint, "make test") || strings.Contains(hint, "backbar check") {
+		t.Fatal(raw)
+	}
+	var out bytes.Buffer
+	if Main([]string{"init", "--dir", dir}, &out, &out) != 0 || !strings.Contains(out.String(), "make test") {
+		t.Fatal(out.String())
+	}
+	if exists(dir, "ran-ci") || exists(dir, "ran-test") {
+		t.Fatal("recovery advice ran a make target")
+	}
+}
+
 func TestInitFailureBeforeRename(t *testing.T) {
 	dir := appFixture(t, false, "")
 	write(t, filepath.Join(dir, "scripts/init.sh"), "echo 'missing title'\nexit 1\n", 0755)
