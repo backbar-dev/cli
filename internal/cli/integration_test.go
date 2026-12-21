@@ -277,7 +277,7 @@ func TestCheckExplainsMissingTargetsByProject(t *testing.T) {
 func TestInitAppHandsOverNonInteractively(t *testing.T) {
 	dir := appFixture(t, false, "ci:\n\ttrue\n")
 	code, env, raw := cli(t, "init", "--dir", dir, "--", "--name", "rota")
-	if code != 0 || get(env, "result", "action") != "handed_over" {
+	if code != 0 || get(env, "result", "action") != "handed_over" || get(env, "result", "repo", "initialised") != true {
 		t.Fatalf("got %d %s", code, raw)
 	}
 	if !strings.Contains(raw, "init.sh args: --yes --name rota") || !strings.Contains(raw, "stdin is empty") {
@@ -287,6 +287,22 @@ func TestInitAppHandsOverNonInteractively(t *testing.T) {
 	code, env, _ = cli(t, "init", "--dir", dir)
 	if code != 0 || get(env, "result", "action") != "none" {
 		t.Errorf("second init: %d %v", code, env)
+	}
+}
+
+func TestInitSiteReportsTheResultingSlug(t *testing.T) {
+	for _, slug := range []string{"example-site", "club"} {
+		t.Run(slug, func(t *testing.T) {
+			dir := t.TempDir()
+			write(t, filepath.Join(dir, "site.yaml"), "slug: example-site\n", 0644)
+			write(t, filepath.Join(dir, "hugo.toml"), "", 0644)
+			write(t, filepath.Join(dir, "scripts/init.sh"), "echo 'slug: "+slug+"' > site.yaml\n", 0755)
+			code, env, raw := cli(t, "init", "--dir", dir)
+			if code != 0 || get(env, "result", "step", "status") != "passed" ||
+				get(env, "result", "repo", "initialised") != (slug != "example-site") {
+				t.Fatal(raw)
+			}
+		})
 	}
 }
 

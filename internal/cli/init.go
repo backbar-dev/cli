@@ -146,13 +146,16 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 		}
 		s := runStep(ctx, info.Root, "init.sh", nil, 20*time.Minute, argv...)
 		res.Step, res.Action = &s, "handed_over"
+		// The script can change the template name even if a later check fails.
+		if after, err := repo.Detect(ctx, info.Root); err == nil && after.Kind == info.Kind {
+			res.Repo = after
+		}
 		if s.Status != "passed" {
 			hint := "Review the failed step and local changes before retrying setup."
-			if after, err := repo.Detect(ctx, info.Root); err == nil && after.Kind == info.Kind && after.Initialised {
-				res.Repo = after
+			if res.Repo.Initialised {
 				res.Next = []string{"Setup stopped after the manifest changed. Running backbar init again here will skip setup."}
 				hint = "Keep this copy and review the failed step. Fix the cause and run backbar check, or retry setup in a fresh copy of the template."
-				if after.Kind == repo.Static && exists(after.Root, "scripts", "init.sh") {
+				if res.Repo.Kind == repo.Static && exists(res.Repo.Root, "scripts", "init.sh") {
 					hint = blockSetupRecovery
 				}
 			}
