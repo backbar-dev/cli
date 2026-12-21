@@ -253,6 +253,27 @@ func TestCheckAppFallsBackToTargets(t *testing.T) {
 	}
 }
 
+func TestCheckExplainsMissingTargetsByProject(t *testing.T) {
+	legacy := t.TempDir()
+	write(t, filepath.Join(legacy, "app.yaml"), "name: club\n", 0644)
+	write(t, filepath.Join(legacy, "go.mod"), "module example.invalid/club\n", 0644)
+	site := t.TempDir()
+	write(t, filepath.Join(site, "site.yaml"), "slug: club\n", 0644)
+	write(t, filepath.Join(site, "hugo.toml"), "", 0644)
+	write(t, filepath.Join(site, "Makefile"), "ci:\n", 0644)
+	for _, tc := range []struct{ dir, want, avoid string }{
+		{appFixture(t, true, "check:\n"), "backbar lint", "check target"},
+		{legacy, "check-generated", "backbar lint"},
+		{site, "check target", "backbar lint"},
+	} {
+		code, env, raw := cli(t, "check", "--dir", tc.dir)
+		hint, _ := get(env, "error", "remediation").(string)
+		if code != 2 || errCode(env) != "WRONG_REPO_KIND" || !strings.Contains(hint, tc.want) || strings.Contains(hint, tc.avoid) {
+			t.Fatal(raw)
+		}
+	}
+}
+
 func TestInitAppHandsOverNonInteractively(t *testing.T) {
 	dir := appFixture(t, false, "ci:\n\ttrue\n")
 	code, env, raw := cli(t, "init", "--dir", dir, "--", "--name", "rota")
