@@ -13,6 +13,49 @@ import (
 	"github.com/backbar-dev/cli/internal/remote"
 )
 
+func TestPrintStatusMissingObservations(t *testing.T) {
+	var out bytes.Buffer
+	printStatus(&out, StatusResult{
+		Local:  Local{Branch: "main", DeployBranch: "main", OriginTipSource: "unavailable"},
+		Remote: &Remote{State: &remote.State{ReleaseTree: true, LastOutcome: "unknown"}},
+	})
+	got := out.String()
+	for _, want := range []string{
+		"branch main at unknown (signature unknown)",
+		"origin/main is unavailable",
+		"selected release unknown",
+		"last recorded deployment unknown",
+		"auto-deploy service unknown, unit result unknown",
+		"host layer applied unknown, current: unknown",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %q", want, got)
+		}
+	}
+	if strings.Contains(got, "ahead 0") || strings.Contains(got, "last deploy line") {
+		t.Errorf("reported missing observations: %s", got)
+	}
+}
+
+func TestPrintStatusCountsBelongToComparedTip(t *testing.T) {
+	r, e := runStatus(t.Context(), serverFixture(t, ""), "", "main", true, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var out bytes.Buffer
+	printStatus(&out, r)
+	if !strings.Contains(out.String(), "ahead 0, behind 0") {
+		t.Fatalf("missing measured counts: %s", out.String())
+	}
+	// A later lookup can replace the cached origin tip without fetching it.
+	r.Local.OriginTip, r.Local.OriginTipSource = strings.Repeat("a", 40), "ls-remote"
+	out.Reset()
+	printStatus(&out, r)
+	if !strings.Contains(out.String(), "aaaaaaaaaaaa (ls-remote)") || strings.Contains(out.String(), "ahead 0") {
+		t.Fatalf("wrong origin comparison: %s", out.String())
+	}
+}
+
 func TestPrintStatusRemovesControlCharacters(t *testing.T) {
 	digest := "sha256:" + strings.Repeat("a", 64)
 	r := StatusResult{
