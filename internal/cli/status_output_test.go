@@ -224,3 +224,14 @@ exit 0
 		t.Fatalf("status reported data from the discarded reply: %q", got)
 	}
 }
+
+func TestStatusUnknownSiteStamp(t *testing.T) {
+	dir := serverFixture(t, "")
+	commit := strings.Repeat("a", 40)
+	answer := probeAnswer(commit, "inactive", "success", "")
+	fakeSSH(t, strings.Replace(answer, "site_applied="+commit, "site_applied=unknown", 1))
+	code, env, raw := cli(t, "status", "--offline", "--dir", dir)
+	if code != 0 || get(env, "result", "remote", "host_layer_current") != nil {
+		t.Fatalf("expected an unknown comparison for an unresolved site stamp: %s", raw)
+	}
+}
