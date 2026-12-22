@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -31,6 +32,7 @@ type Local struct {
 	Behind          int    `json:"behind"`
 	ScaffoldCommit  string `json:"scaffold_commit"` // the gitlink HEAD records (server repos)
 	ScaffoldMoved   bool   `json:"scaffold_moved"`  // the checked-out scaffold differs from that gitlink
+	comparedTip     string // ahead and behind describe this cached ref, even if lookupOrigin finds a newer tip
 }
 
 // Remote is the server's deployed state, as read through the admin alias.
@@ -128,6 +130,7 @@ func readLocal(ctx context.Context, info repo.Info, branch string) (Local, *errs
 		if err != nil {
 			return Local{}, localReadFailure()
 		}
+		l.comparedTip = localRef
 	}
 	if info.Kind == repo.Server && l.Head != "" {
 		entry, ok := git(ctx, d, "ls-tree", l.Head, "--", "scaffold")
@@ -255,6 +258,10 @@ func yesNo(b *bool) string {
 	return "no"
 }
 
+func statusValue(s string) string {
+	return cmp.Or(strings.TrimSpace(displayText(s)), "unknown")
+}
+
 func printStatus(w io.Writer, r StatusResult) {
 	if r.Local.OriginTipSource == "" {
 		return
@@ -268,8 +275,21 @@ func printStatus(w io.Writer, r StatusResult) {
 	case "N":
 		signature += ", none present"
 	}
-	fmt.Fprintf(w, "  branch %s at %s (signature %s), %d changed file(s)\n", displayText(l.Branch), shortSHA(l.Head), signature, l.DirtyFiles)
-	fmt.Fprintf(w, "  origin/%s is %s (%s); ahead %d, behind %d\n", displayText(l.DeployBranch), shortSHA(l.OriginTip), l.OriginTipSource, l.Ahead, l.Behind)
+	checkout := "HEAD"
+	if l.Branch != "" {
+		checkout = "branch " + displayText(l.Branch)
+	}
+	fmt.Fprintf(w, "  %s at %s (signature %s), %d changed file(s)\n", checkout, statusValue(shortSHA(l.Head)), statusValue(signature), l.DirtyFiles)
+	fmt.Fprintf(w, "  origin/%s is ", displayText(l.DeployBranch))
+	if l.OriginTip == "" {
+		fmt.Fprintln(w, "unavailable")
+	} else {
+		fmt.Fprintf(w, "%s (%s)", shortSHA(l.OriginTip), l.OriginTipSource)
+		if l.comparedTip == l.OriginTip {
+			fmt.Fprintf(w, "; ahead %d, behind %d", l.Ahead, l.Behind)
+		}
+		fmt.Fprintln(w)
+	}
 	if l.ScaffoldCommit != "" {
 		fmt.Fprintf(w, "  scaffold %s (checked-out copy moved: %v)\n", shortSHA(l.ScaffoldCommit), l.ScaffoldMoved)
 	}
@@ -282,19 +302,19 @@ func printStatus(w io.Writer, r StatusResult) {
 		fmt.Fprintln(w, "  not read")
 		return
 	}
-	fmt.Fprintf(w, "  selected release %s (release tree %v), matches origin tip: %s\n", displayText(shortSHA(s.LiveCommit)), s.ReleaseTree, yesNo(r.Remote.LiveIsOriginTip))
+	fmt.Fprintf(w, "  selected release %s (release tree %v), matches origin tip: %s\n", statusValue(shortSHA(s.LiveCommit)), s.ReleaseTree, yesNo(r.Remote.LiveIsOriginTip))
 	if s.ReleaseTree {
-		recorded := displayText(shortSHA(s.LastDeployed))
-		if recorded == "" {
-			recorded = "unknown"
-		}
-		fmt.Fprintf(w, "  last recorded deployment %s\n", recorded)
+		fmt.Fprintf(w, "  last recorded deployment %s\n", statusValue(shortSHA(s.LastDeployed)))
 	}
-	fmt.Fprintf(w, "  auto-deploy service %s, unit result %s, last deploy line %s (%s)\n", displayText(s.AutoDeploy.ActiveState), displayText(s.AutoDeploy.Result), displayText(s.LastDeployLine), displayText(s.LastOutcome))
+	fmt.Fprintf(w, "  auto-deploy service %s, unit result %s", statusValue(s.AutoDeploy.ActiveState), statusValue(s.AutoDeploy.Result))
+	if line := strings.TrimSpace(displayText(s.LastDeployLine)); line != "" {
+		fmt.Fprintf(w, ", last deploy line %s (%s)", line, statusValue(s.LastOutcome))
+	}
+	fmt.Fprintln(w)
 	if s.Held != "" {
 		fmt.Fprintf(w, "  held commit %s\n", displayText(shortSHA(s.Held)))
 	}
-	fmt.Fprintf(w, "  host layer applied %s, current: %s\n", displayText(shortSHA(s.HostApplied)), yesNo(r.Remote.HostLayerCurrent))
+	fmt.Fprintf(w, "  host layer applied %s, current: %s\n", statusValue(shortSHA(s.HostApplied)), yesNo(r.Remote.HostLayerCurrent))
 	if s.Conformance.Available {
 		fmt.Fprintf(w, "  conformance: %d of %d failed (%s)\n", s.Conformance.Failed, s.Conformance.Checked, displayText(s.Conformance.CheckedAt))
 	}
