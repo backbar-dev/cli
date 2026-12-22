@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+func TestAttemptHoldComesFromTheRecordedOutcome(t *testing.T) {
+	const prefix = `{"schema":1,"updated":"2026-12-22T09:25:00Z","action":"deploy","state":"committed",`
+	for _, tc := range []struct {
+		fields string
+		want   bool
+	}{
+		{`"held":true,"exit_code":0}`, false},
+		{`"held":false,"exit_code":4}`, true},
+	} {
+		a, ok := parseAttempt(prefix + tc.fields)
+		if !ok || a.Held != tc.want {
+			t.Errorf("derived hold for %s = %+v", tc.fields, a)
+		}
+	}
+}
+
 func TestParseAttemptRollback(t *testing.T) {
 	const updated = "2026-12-22T09:21:00Z"
 	const head = "064d4ecd88ce6c7712ad0c4dee2c63e7e6816b74"

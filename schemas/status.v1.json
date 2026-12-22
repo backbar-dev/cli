@@ -295,6 +295,10 @@
       "type": "string"
     },
     {
+      "path": "result.remote.administrator.journal_status",
+      "type": "string"
+    },
+    {
       "path": "result.remote.administrator.manifest",
       "type": "object|null"
     },

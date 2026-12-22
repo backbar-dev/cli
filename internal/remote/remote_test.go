@@ -38,6 +38,9 @@ func TestScriptsAreReadOnly(t *testing.T) {
 				continue
 			}
 			w := words[0]
+			if name == "status" && strings.TrimSpace(seg) == "elif summary=" {
+				continue // exit status and output of the exact summary read below
+			}
 			if strings.Contains(w, "=") && !strings.HasPrefix(w, "\"") { // S="sudo -n"
 				if !strings.HasPrefix(w, `S=`) {
 					t.Errorf("%s: unexpected assignment %q", name, seg)
@@ -45,7 +48,7 @@ func TestScriptsAreReadOnly(t *testing.T) {
 				continue
 			}
 			// Plain deployd status can change the journal. Only this exact read is allowed.
-			if name == "status" && strings.TrimSpace(seg) == "sudo -n /usr/local/sbin/vps-deployd status --summary 2>/dev/null" {
+			if name == "status" && strings.TrimSpace(seg) == "sudo -n /usr/local/sbin/vps-deployd status --summary 2>/dev/null)" {
 				continue
 			}
 			if w == "sudo" || w == "$S" {
@@ -69,6 +72,35 @@ func TestScriptsAreReadOnly(t *testing.T) {
 			if strings.Contains(strings.ReplaceAll(script, "2>/dev/null", ""), bad) {
 				t.Errorf("%s script contains %q", name, bad)
 			}
+		}
+	}
+}
+
+func TestSummaryReadExit(t *testing.T) {
+	// Run the fixed suffix with an ordinary file in place of the installed
+	// binary. The stub never starts deployd or reads a real service file.
+	const stub = `S="sudo -n"
+sudo() {
+    [ "$2" = /usr/local/sbin/vps-deployd ] || return 1
+    [ "$SUMMARY_EXIT" != 0 ] || printf '{}\n'
+    return "$SUMMARY_EXIT"
+}
+`
+	suffix := strings.Replace(strings.TrimPrefix(StatusScript, probeStart),
+		"[ ! -f /usr/local/sbin/vps-deployd ]", `[ ! -f "$FIXTURE" ]`, 1)
+	for _, exit := range []string{"missing", "0", "1", "2"} {
+		path := filepath.Join(t.TempDir(), "fixture")
+		if exit != "missing" {
+			if err := os.WriteFile(path, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.Command("sh", "-c", stub+suffix)
+		cmd.Env = append(os.Environ(), "FIXTURE="+path, "SUMMARY_EXIT="+exit)
+		raw, err := cmd.Output()
+		fields := Parse(string(raw))
+		if err != nil || fields["attempt_exit"] != exit || (fields["attempt"] == "{}") != (exit == "0") || fields["backbar_probe_end"] != "1" {
+			t.Fatalf("summary %s: %q %v", exit, raw, err)
 		}
 	}
 }
@@ -107,7 +139,9 @@ sudo() {
 			}
 
 			// Only run the status suffix. The fixture intercepts every sudo read.
-			cmd := exec.Command("sh", "-c", fixture+strings.TrimPrefix(StatusScript, probeStart))
+			suffix := strings.Replace(strings.TrimPrefix(StatusScript, probeStart),
+				"[ ! -f /usr/local/sbin/vps-deployd ]", `[ ! -f "$FIXTURE_DIR/attempt" ]`, 1)
+			cmd := exec.Command("sh", "-c", fixture+suffix)
 			cmd.Env = append(os.Environ(), "FIXTURE_DIR="+dir)
 			raw, err := cmd.Output()
 			if err != nil {
@@ -123,6 +157,9 @@ sudo() {
 				t.Fatalf("%s overflow: length %d, valid JSON %v", overflow, len(payload), valid)
 			}
 			fields := Parse(string(raw))
+			if fields["attempt_exit"] != "0" {
+				t.Fatalf("missing summary read result %q", fields["attempt_exit"])
+			}
 			if fields["backbar_probe_end"] != "1" {
 				t.Fatal("an overlong read prevented the probe from finishing")
 			}

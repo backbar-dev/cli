@@ -27,15 +27,15 @@ func TestParseBackupsScheduledWriter(t *testing.T) {
 	want := Backups{
 		CheckedAt: 1700003700,
 		Job: BackupJob{
-			Source: "record", Freshness: "current", LastSuccess: 1700000000,
+			Source: "record", Freshness: "within_limit_at_check", LastSuccess: 1700000000,
 			LastAttempt: 1700003600, LatestResult: "exit-code",
 		},
 		Copies: []BackupCopy{
-			{Name: "db", Freshness: "stale", LastSuccess: 1699985700},
+			{Name: "db", Freshness: "overdue_at_check", LastSuccess: 1699985700},
 			{Name: "new-app", Freshness: "first_run"},
-			{Name: "waiting", Freshness: "overdue"},
-			{Name: "web", Freshness: "current", LastSuccess: 1700000100},
-			{Name: "weekly", Freshness: "current", LastSuccess: 1699931700},
+			{Name: "waiting", Freshness: "overdue_at_check"},
+			{Name: "web", Freshness: "within_limit_at_check", LastSuccess: 1700000100},
+			{Name: "weekly", Freshness: "within_limit_at_check", LastSuccess: 1699931700},
 		},
 	}
 	if !ok || !reflect.DeepEqual(got, want) {
@@ -52,11 +52,11 @@ func TestParseBackupsJobFreshness(t *testing.T) {
 		{"first run", `"status":"ok","last_success":null,"result":"timeout","last_attempt":1700003600`,
 			BackupJob{Freshness: "first_run", LatestResult: "timeout", LastAttempt: 1700003600}},
 		{"overdue without a success", `"status":"overdue","last_success":null`,
-			BackupJob{Freshness: "overdue", LatestResult: "unknown"}},
+			BackupJob{Freshness: "overdue_at_check", LatestResult: "unknown"}},
 		{"seed from a single service", `"source":"seed","status":"ok","last_success":1700000000`,
-			BackupJob{Source: "seed", SeedStamp: 1700000000, Freshness: "current", LatestResult: "unknown"}},
+			BackupJob{Source: "seed", SeedStamp: 1700000000, Freshness: "within_limit_at_check", LatestResult: "unknown"}},
 		{"overdue with a success", `"source":"record","status":"overdue","last_success":1699985700,"result":"exit-code"`,
-			BackupJob{Source: "record", Freshness: "stale", LatestResult: "exit-code", LastSuccess: 1699985700}},
+			BackupJob{Source: "record", Freshness: "overdue_at_check", LatestResult: "exit-code", LastSuccess: 1699985700}},
 		{"not scheduled", `"status":"not-scheduled","result":"Unexpected prose"`,
 			BackupJob{Freshness: "not_scheduled", LatestResult: "unknown"}},
 	} {
@@ -66,6 +66,17 @@ func TestParseBackupsJobFreshness(t *testing.T) {
 				t.Fatalf("job = %#v, %v; want %#v, true", got.Job, ok, tc.want)
 			}
 		})
+	}
+}
+
+func TestParseBackupsOldCheckRemainsCheckTimeEvidence(t *testing.T) {
+	// An older saved sample is still a report of what its own check observed.
+	got, ok := parseBackups(`{"checked":1690000000,"jobs":[{"unit":"backup.service","source":"record","status":"ok","last_success":1689990000,"last_attempt":1689999000,"result":"success"}]}`)
+	if !ok || got.CheckedAt != 1690000000 || got.Job.Freshness != "within_limit_at_check" {
+		t.Fatalf("old report = %#v, %v", got, ok)
+	}
+	if got.CheckedAt >= 1700000000 {
+		t.Fatal("old check was represented as a fresh current condition")
 	}
 }
 

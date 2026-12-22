@@ -95,14 +95,11 @@ func backupFreshness(status string, lastSuccess int64) string {
 	switch status {
 	case "ok":
 		if lastSuccess > 0 {
-			return "current"
+			return "within_limit_at_check"
 		}
 		return "first_run"
 	case "overdue":
-		if lastSuccess > 0 {
-			return "stale"
-		}
-		return "overdue"
+		return "overdue_at_check"
 	case "not-scheduled":
 		return "not_scheduled"
 	default:

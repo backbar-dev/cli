@@ -211,11 +211,23 @@ func runStatus(ctx context.Context, dir, aliasFlag, branch string, local, offlin
 	}
 	rm.CommandsRun = append(rm.CommandsRun, "ssh "+t.Alias+" <remote.StatusScript: readlink, sed -n, systemctl show, sudo -n cat, sudo -n journalctl, sudo -n /usr/local/sbin/vps-deployd status --summary>")
 	r := remote.RunStatus(ctx, t.Alias)
+	if r.Oversized {
+		return res, errs.New(errs.RemoteUnexpected, "Ask the administrator to check the size of the status reports.", "oversized reply from %s", t.Alias)
+	}
+	if r.ExitCode == 255 || r.StartErr != nil {
+		// RunStatus returns only the SSH diagnostic stream on failure.
+		detail := []rune(displayText(firstLine(r.Output)))
+		message := "no answer from " + t.Alias
+		if len(detail) > 0 {
+			message += ": " + string(detail[:min(len(detail), 200)])
+		}
+		return res, errs.New(errs.SSHUnreachable, "Try again shortly. If it persists, run backbar doctor. Do not try other aliases or keys.", "%s", message)
+	}
+	if !r.OK() {
+		return res, errs.New(errs.RemoteUnexpected, "Run backbar doctor, then try again.", "status read from %s failed (exit %d)", t.Alias, r.ExitCode)
+	}
 	st, admin, ok := remote.ParseStatus(r.Output)
 	if !ok {
-		if r.ExitCode == 255 || r.StartErr != nil {
-			return res, errs.New(errs.SSHUnreachable, "Try again shortly. If it persists, run backbar doctor; do not try other aliases or keys.", "no answer from %s: %s", t.Alias, firstLine(r.Output))
-		}
 		return res, errs.New(errs.RemoteUnexpected, "Run backbar doctor, then try again.", "%s answered, but not with the probe's output (exit %d)", t.Alias, r.ExitCode)
 	}
 	rm.Reachable, rm.State, rm.Administrator = true, &st, admin
@@ -252,25 +264,25 @@ func printStatus(w io.Writer, r StatusResult) {
 	if r.Remote == nil {
 		return
 	}
-	fmt.Fprintf(w, "Server through %s:\n", r.Remote.Target.Alias)
+	fmt.Fprintf(w, "Server through %s:\n", displayText(r.Remote.Target.Alias))
 	s := r.Remote.State
 	if s == nil {
 		fmt.Fprintln(w, "  not read")
 		return
 	}
-	fmt.Fprintf(w, "  live release %s (release tree %v), origin tip live: %s\n", shortSHA(s.LiveCommit), s.ReleaseTree, yesNo(r.Remote.LiveIsOriginTip))
-	fmt.Fprintf(w, "  auto-deploy service %s, unit result %s, last deploy line %s (%s)\n", s.AutoDeploy.ActiveState, s.AutoDeploy.Result, displayText(s.LastDeployLine), s.LastOutcome)
+	fmt.Fprintf(w, "  live release %s (release tree %v), origin tip live: %s\n", displayText(shortSHA(s.LiveCommit)), s.ReleaseTree, yesNo(r.Remote.LiveIsOriginTip))
+	fmt.Fprintf(w, "  auto-deploy service %s, unit result %s, last deploy line %s (%s)\n", displayText(s.AutoDeploy.ActiveState), displayText(s.AutoDeploy.Result), displayText(s.LastDeployLine), displayText(s.LastOutcome))
 	if s.Held != "" {
-		fmt.Fprintf(w, "  held commit %s\n", shortSHA(s.Held))
+		fmt.Fprintf(w, "  held commit %s\n", displayText(shortSHA(s.Held)))
 	}
-	fmt.Fprintf(w, "  host layer applied %s, current: %s\n", shortSHA(s.HostApplied), yesNo(r.Remote.HostLayerCurrent))
+	fmt.Fprintf(w, "  host layer applied %s, current: %s\n", displayText(shortSHA(s.HostApplied)), yesNo(r.Remote.HostLayerCurrent))
 	if s.Conformance.Available {
-		fmt.Fprintf(w, "  conformance: %d of %d failed (%s)\n", s.Conformance.Failed, s.Conformance.Checked, s.Conformance.CheckedAt)
+		fmt.Fprintf(w, "  conformance: %d of %d failed (%s)\n", s.Conformance.Failed, s.Conformance.Checked, displayText(s.Conformance.CheckedAt))
 	}
 	if r.Remote.Administrator != nil {
 		printAdministrator(w, r.Remote.Administrator)
 	}
 	for _, u := range s.Unavailable {
-		fmt.Fprintf(w, "  not read: %s\n", u)
+		fmt.Fprintf(w, "  not read: %s\n", displayText(u))
 	}
 }

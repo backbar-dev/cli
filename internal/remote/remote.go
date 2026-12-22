@@ -57,9 +57,16 @@ printf '\n'
 printf 'decisions='
 $S cat /var/lib/vps-deploy/decision-report.json 2>/dev/null | tr -d '\r\n' | head -c 1048577
 printf '\n'
+if [ ! -f /usr/local/sbin/vps-deployd ]; then
+echo attempt_exit=missing
+elif summary=$(sudo -n /usr/local/sbin/vps-deployd status --summary 2>/dev/null); then
+echo attempt_exit=0
 printf 'attempt='
-sudo -n /usr/local/sbin/vps-deployd status --summary 2>/dev/null | tr -d '\r\n' | head -c 1048577
+printf '%s' "$summary" | tr -d '\r\n' | head -c 1048577
 printf '\n'
+else
+printf 'attempt_exit=%d\n' "$?"
+fi
 printf 'freshness='
 $S cat /var/lib/vps-notify/job-results/freshness.json 2>/dev/null | tr -d '\r\n' | head -c 1048577
 printf '\n'
@@ -97,9 +104,12 @@ func AliasConfigured(ctx context.Context, alias string) bool {
 // Run sends one of the fixed scripts to alias. BatchMode stops ssh from asking
 // for a passphrase or a password, so a key that is not loaded fails at once.
 func Run(ctx context.Context, alias, script string) runx.Result {
-	return runx.Run(ctx, runx.Opts{Timeout: 60 * time.Second}, SSHBinary(),
-		"-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=10",
-		"--", alias, script)
+	return runx.Run(ctx, runx.Opts{Timeout: 60 * time.Second}, SSHBinary(), sshArgs(alias, script)...)
+}
+
+func sshArgs(alias, script string) []string {
+	return []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=10",
+		"--", alias, script}
 }
 
 // Parse reads the key=value lines a script prints.

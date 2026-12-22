@@ -15,14 +15,14 @@ func printAdministrator(w io.Writer, a *remote.Administrator) {
 	if t := a.Attempt; t != nil {
 		switch {
 		case t.PlanOnly:
-			fmt.Fprintf(w, "  Plan only %s", t.Updated)
+			fmt.Fprintf(w, "  Plan only %s", displayText(t.Updated))
 		case t.Held:
-			fmt.Fprintf(w, "  Update %s  %s  %s  changes held", t.Updated, t.Action, t.State)
+			fmt.Fprintf(w, "  Update %s  %s  %s  changes held", displayText(t.Updated), displayText(t.Action), displayText(t.State))
 		default:
-			fmt.Fprintf(w, "  Update %s  %s  %s", t.Updated, t.Action, t.State)
+			fmt.Fprintf(w, "  Update %s  %s  %s", displayText(t.Updated), displayText(t.Action), displayText(t.State))
 		}
 		if t.NewHead != "" {
-			fmt.Fprintf(w, "  target %s", shortSHA(t.NewHead))
+			fmt.Fprintf(w, "  target %s", displayText(shortSHA(t.NewHead)))
 		}
 		if !t.PlanOnly && t.ExitCode != nil && !(t.Held && *t.ExitCode == 0) {
 			fmt.Fprintf(w, "  exit %d", *t.ExitCode)
@@ -33,11 +33,20 @@ func printAdministrator(w io.Writer, a *remote.Administrator) {
 			names []string
 		}{{"Held apps", t.HeldApps}, {"Held services", t.HeldServices}, {"Held at precheck", t.PrecheckHeld}} {
 			if len(group.names) > 0 {
-				fmt.Fprintf(w, "    %s  %s\n", group.label, strings.Join(group.names, ", "))
+				fmt.Fprintf(w, "    %s  %s\n", group.label, displayText(strings.Join(group.names, ", ")))
 			}
 		}
 	} else {
-		fmt.Fprintln(w, "  Update journal unavailable")
+		switch a.JournalStatus {
+		case "empty":
+			fmt.Fprintln(w, "  No update attempt recorded")
+		case "unsupported":
+			fmt.Fprintln(w, "  This version of deployd cannot report update attempts")
+		case "missing":
+			fmt.Fprintln(w, "  The deployd program is missing")
+		default:
+			fmt.Fprintln(w, "  Update journal unavailable")
+		}
 	}
 	printDecisions(w, a)
 	printContainers(w, a.Manifest)
@@ -54,16 +63,16 @@ func printDecisions(w io.Writer, a *remote.Administrator) {
 		fmt.Fprintln(w, "  No Backbar copies recorded")
 		return
 	}
-	fmt.Fprintf(w, "  Decisions in %s  (enforcement unverified)\n", shortSHA(a.Decisions.Commit))
+	fmt.Fprintf(w, "  Decisions in %s  (enforcement unverified)\n", displayText(shortSHA(a.Decisions.Commit)))
 	if !a.Decisions.RuntimeObserved {
-		fmt.Fprintln(w, "    No runtime observations in the decision report")
+		fmt.Fprintln(w, "    No runtime observations in the decision report. Approval unknown.")
 	}
 	for _, c := range a.Decisions.Copies {
 		if c.Report == nil || c.ImageDigest == nil {
-			fmt.Fprintf(w, "    %s  decisions unavailable\n", c.Copy)
+			fmt.Fprintf(w, "    %s  decisions unavailable\n", displayText(c.Copy))
 			continue
 		}
-		fmt.Fprintf(w, "    %s  requested %s", c.Copy, imageDigest(*c.ImageDigest))
+		fmt.Fprintf(w, "    %s  requested %s", displayText(c.Copy), displayText(imageDigest(*c.ImageDigest)))
 		for _, s := range a.Manifest.Services {
 			if s.Name == c.Copy && s.Status == "running" && s.PinnedDigest != "unknown" && s.PinnedDigest != *c.ImageDigest {
 				fmt.Fprint(w, "  different image running")
@@ -74,7 +83,13 @@ func printDecisions(w io.Writer, a *remote.Administrator) {
 		// The full request, justification, source and optional observations
 		// remain in --json. Keep the terminal focused on explicit grants.
 		for _, r := range c.Report.Rows {
-			if _, granted := r["grant"]; !granted {
+			grant, present := r["grant"]
+			if !present {
+				continue
+			}
+			if grants, _ := grant.([]any); len(grants) == 0 {
+				subject, _ := r["subject"].(string)
+				fmt.Fprintf(w, "      %s  not granted\n", displayText(subject))
 				continue
 			}
 			if line, ok := r["line"].(string); ok {
@@ -89,7 +104,7 @@ func printContainers(w io.Writer, m *remote.Manifest) {
 		fmt.Fprintln(w, "  Container observations unavailable for this release")
 		return
 	}
-	fmt.Fprintf(w, "  Containers observed %s  (serving version unverified)\n", m.WrittenAt)
+	fmt.Fprintf(w, "  Containers observed %s  (serving version unverified)\n", displayText(m.WrittenAt))
 	if m.ServicesPartial {
 		fmt.Fprintln(w, "    Incomplete observation")
 	} else if len(m.Services) == 0 {
@@ -100,12 +115,12 @@ func printContainers(w io.Writer, m *remote.Manifest) {
 		if s.Container != "unknown" && s.Container != name {
 			name += " (" + s.Container + ")"
 		}
-		fmt.Fprintf(w, "    %s  %s", name, s.Status)
+		fmt.Fprintf(w, "    %s  %s", displayText(name), displayText(s.Status))
 		if s.Status == "running" {
-			fmt.Fprintf(w, "  image %s", imageDigest(s.PinnedDigest))
+			fmt.Fprintf(w, "  image %s", displayText(imageDigest(s.PinnedDigest)))
 		}
 		if s.Revision != "unknown" {
-			fmt.Fprintf(w, "  revision %s", shortSHA(s.Revision))
+			fmt.Fprintf(w, "  revision %s", displayText(shortSHA(s.Revision)))
 		}
 		fmt.Fprintln(w)
 	}
@@ -127,14 +142,16 @@ func observedAt(seconds int64) string {
 
 func backupWindow(s string) string {
 	switch s {
-	case "current":
+	case "within_limit_at_check":
 		return "within limit at check"
+	case "overdue_at_check":
+		return "overdue at check"
 	case "first_run":
 		return "no recorded success"
 	case "not_scheduled":
 		return "not scheduled"
 	}
-	return s
+	return displayText(s)
 }
 
 func printBackups(w io.Writer, b *remote.Backups) {
@@ -147,7 +164,7 @@ func printBackups(w io.Writer, b *remote.Backups) {
 	if outcome != "success" && outcome != "unknown" {
 		outcome = "failed (" + outcome + ")"
 	}
-	fmt.Fprintf(w, "    Latest run  %s  %s\n", observedAt(b.Job.LastAttempt), outcome)
+	fmt.Fprintf(w, "    Latest run  %s  %s\n", observedAt(b.Job.LastAttempt), displayText(outcome))
 	if b.Job.Source == "seed" {
 		fmt.Fprintln(w, "    Last success  unknown")
 		fmt.Fprintf(w, "    Freshness estimate from one service  %s  %s\n", observedAt(b.Job.SeedStamp), backupWindow(b.Job.Freshness))
@@ -155,6 +172,6 @@ func printBackups(w io.Writer, b *remote.Backups) {
 		fmt.Fprintf(w, "    Last success  %s  %s\n", observedAt(b.Job.LastSuccess), backupWindow(b.Job.Freshness))
 	}
 	for _, c := range b.Copies {
-		fmt.Fprintf(w, "    %s  last success %s  %s\n", c.Name, observedAt(c.LastSuccess), backupWindow(c.Freshness))
+		fmt.Fprintf(w, "    %s  last success %s  %s\n", displayText(c.Name), observedAt(c.LastSuccess), backupWindow(c.Freshness))
 	}
 }

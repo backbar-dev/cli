@@ -371,11 +371,17 @@ attempt summary when available. It matches the manifest and decisions to the
 same live release and capture time. If complete captures disagree, it
 reads once more within the same timeout. The decisions show requested image
 digests and grants. The manifest shows observed container digests and states.
-Backup freshness describes the time of the scheduled check. Before the
-first job record, the latest individual service stamp can supply an
+Backup freshness describes the time of the scheduled check. In JSON,
+`within_limit_at_check` and `overdue_at_check` refer to `checked_at`.
+Before the first job record, the latest individual service stamp can supply an
 estimate. The last success of the whole job stays unknown in that case. Each report
 has a 1 MiB limit after line breaks are removed. Missing, oversized or
 stale release data leaves the corresponding observation unavailable.
+The CLI rejects an entire status reply over 8 MiB, including diagnostics.
+Decision values can contain up to 16 nested objects or lists. Without
+runtime observations, approval remains unknown. The `journal_status` field
+distinguishes a recorded attempt, an empty journal, a missing program,
+an unsupported summary command and an unavailable observation.
 
 backbar never edits a `.env` file on a server and never puts a secret on a
 command line. An app's settings are changed with the server repo's

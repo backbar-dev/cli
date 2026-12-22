@@ -54,8 +54,14 @@ func parseDecisions(raw, live string, manifest *Manifest) *Decisions {
 		if c.ImageDigest != nil && !manifestDigest.MatchString(*c.ImageDigest) {
 			return nil
 		}
-		if r := c.Report; r != nil && (r.Report != 1 || r.Copy != c.Copy || !validRows(r.Rows) || !validRows(r.Server)) {
-			return nil
+		if r := c.Report; r != nil {
+			// Machine's whole-server rows only appear on a runtime observation.
+			if r.Report != 1 || r.Copy != c.Copy || (!file.RuntimeObserved && len(r.Server) != 0) {
+				return nil
+			}
+			if !validRows(r.Rows, file.RuntimeObserved) || !validRows(r.Server, file.RuntimeObserved) {
+				return nil
+			}
 		}
 	}
 	return &file.Decisions
@@ -64,7 +70,7 @@ func parseDecisions(raw, live string, manifest *Manifest) *Decisions {
 // The row envelope belongs to the versioned report. Request and observation
 // details vary by row. Keep those payloads in Machine's vocabulary and discard
 // any additional envelope fields before they reach an administrator.
-func validRows(rows []map[string]any) bool {
+func validRows(rows []map[string]any, runtimeObserved bool) bool {
 	if rows == nil {
 		return false
 	}
@@ -88,24 +94,40 @@ func validRows(rows []map[string]any) bool {
 		if !ok || len(sources) == 0 {
 			return false
 		}
+		requiresRuntime := false
 		for _, source := range sources {
 			switch source {
-			case "backbar.yaml", "backbar-decisions.yaml", "runtime":
+			case "backbar.yaml", "backbar-decisions.yaml":
+			case "runtime":
+				requiresRuntime = true
 			default:
 				return false
 			}
+		}
+		// Machine's REPORT.md requires runtime input for these facts, even
+		// when the source list is incomplete. Unknowns may cite missing input.
+		switch row["row"] {
+		case "waiting-change", "no-administrator-key", "missing-feature", "identity-source",
+			"refused-outbound", "sign-in-limits", "declaration-writer", "approval":
+			requiresRuntime = true
+		}
+		if !runtimeObserved && requiresRuntime && row["known"] == true {
+			return false
 		}
 		for k, v := range row {
 			switch k {
 			case "row", "subject", "line", "mark", "known", "partial", "source":
 			case "request", "observed":
-				if _, ok := v.(map[string]any); !ok {
+				if k == "observed" && !runtimeObserved {
+					return false
+				}
+				if _, ok := v.(map[string]any); !ok || !withinDecisionDepth(v, decisionPayloadDepth) {
 					return false
 				}
 			case "grant":
 				if v != nil {
 					grants, ok := v.([]any)
-					if !ok {
+					if !ok || !withinDecisionDepth(v, decisionPayloadDepth) {
 						return false
 					}
 					for _, grant := range grants {
@@ -116,6 +138,34 @@ func validRows(rows []map[string]any) bool {
 				}
 			default:
 				delete(row, k)
+			}
+		}
+	}
+	return true
+}
+
+// Count the payload's root object or list as one level. Bound the generic
+// values retained for JSON output independently of the fixed report envelope.
+const decisionPayloadDepth = 16
+
+func withinDecisionDepth(value any, remaining int) bool {
+	switch v := value.(type) {
+	case map[string]any:
+		if remaining == 0 {
+			return false
+		}
+		for _, child := range v {
+			if !withinDecisionDepth(child, remaining-1) {
+				return false
+			}
+		}
+	case []any:
+		if remaining == 0 {
+			return false
+		}
+		for _, child := range v {
+			if !withinDecisionDepth(child, remaining-1) {
+				return false
 			}
 		}
 	}

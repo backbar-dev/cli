@@ -8,6 +8,27 @@ import (
 	"github.com/backbar-dev/cli/internal/remote"
 )
 
+func TestJournalReadResults(t *testing.T) {
+	for _, tc := range []struct{ exit, summary, status, text string }{
+		{"0", "{}", "empty", "No update attempt recorded"},
+		{"missing", "", "missing", "deployd program is missing"},
+		{"2", "", "unsupported", "cannot report update attempts"},
+		{"1", "{}", "unavailable", "Update journal unavailable"},
+		{"0", "", "unavailable", "Update journal unavailable"},
+		{"0", `{"schema":1}`, "unavailable", "Update journal unavailable"},
+	} {
+		_, a, ok := remote.ParseStatus("backbar_probe=1\nsudo=1\nattempt_exit=" + tc.exit + "\nattempt=" + tc.summary + "\nbackbar_probe_end=1\n")
+		if !ok || a == nil || a.Attempt != nil || a.JournalStatus != tc.status {
+			t.Fatalf("expected %s, got %+v", tc.status, a)
+		}
+		var out bytes.Buffer
+		printAdministrator(&out, a)
+		if !strings.Contains(out.String(), tc.text) {
+			t.Errorf("missing %q in %s", tc.text, out.String())
+		}
+	}
+}
+
 func TestStatusAdministratorObservationsAreScopedAndIndependent(t *testing.T) {
 	dir := serverFixture(t, "")
 	const live = "775964858ad00ee2babc78ff732430bfec9acb0a"
@@ -19,7 +40,7 @@ func TestStatusAdministratorObservationsAreScopedAndIndependent(t *testing.T) {
 "copy":"records","image_digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 "report":{"report":1,"copy":"records","title":"Records","server":[],"rows":[
 {"row":"public-parts","subject":"Public pages","extra":"unrecognised report field","mark":"E","known":true,"partial":false,"line":"Only the public notice is available.\u001b","source":["backbar.yaml","backbar-decisions.yaml"],"grant":[{"kind":"public","target":"/","why":"public notice"}]}]}}]}`
-	adminLines := "decisions=" + strings.ReplaceAll(decisions, "\n", "") + "\nattempt=" + attempt + "\nmanifest=" + manifest + "\nfreshness=" + backups + "\n"
+	adminLines := "decisions=" + strings.ReplaceAll(decisions, "\n", "") + "\nattempt_exit=0\nattempt=" + attempt + "\nmanifest=" + manifest + "\nfreshness=" + backups + "\n"
 
 	answer := probeAnswer(live, "inactive", "success", "")
 	answer = strings.Replace(answer, "backbar_probe_end=1", adminLines+"backbar_probe_end=1", 1)
@@ -44,10 +65,21 @@ func TestStatusAdministratorObservationsAreScopedAndIndependent(t *testing.T) {
 	if strings.ContainsRune(out.String(), '\x1b') {
 		t.Fatal("unprintable report character reached the terminal")
 	}
-	for _, text := range []string{"No runtime observations in the decision report", "different image running", "Only the public notice", "rolled-back", "exit 7", "failed (exit-code)"} {
+	for _, text := range []string{"No runtime observations in the decision report", "Approval unknown", "different image running", "Only the public notice", "rolled-back", "exit 7", "failed (exit-code)"} {
 		if !strings.Contains(out.String(), text) {
 			t.Errorf("missing %q in %s", text, out.String())
 		}
+	}
+	// A request line alone must never describe a grant.
+	_, a, ok := remote.ParseStatus(answer)
+	if !ok || a == nil || a.Decisions == nil {
+		t.Fatal("expected a decision report")
+	}
+	a.Decisions.Copies[0].Report.Rows[0]["grant"] = nil
+	out.Reset()
+	printDecisions(&out, a)
+	if !strings.Contains(out.String(), "Public pages  not granted") || strings.Contains(out.String(), "Only the public notice") {
+		t.Fatalf("a null grant appeared granted: %s", out.String())
 	}
 	manifestResult := get(env, "result", "remote", "administrator", "manifest").(map[string]any)
 	services := manifestResult["services"].([]any)
@@ -55,7 +87,7 @@ func TestStatusAdministratorObservationsAreScopedAndIndependent(t *testing.T) {
 	if service["service"] != "records" || service["pinned_digest"] != "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
 		t.Fatalf("running service missing: %s", raw)
 	}
-	if get(env, "result", "remote", "administrator", "backups", "job", "latest_result") != "exit-code" || get(env, "result", "remote", "administrator", "backups", "job", "freshness") != "stale" {
+	if get(env, "result", "remote", "administrator", "backups", "job", "latest_result") != "exit-code" || get(env, "result", "remote", "administrator", "backups", "job", "freshness") != "overdue_at_check" {
 		t.Fatalf("backup attempt and last success were conflated: %s", raw)
 	}
 
@@ -81,7 +113,7 @@ func TestStatusAdministratorObservationsAreScopedAndIndependent(t *testing.T) {
 }
 
 func TestStatusSeparatesPlanAndLegacyHold(t *testing.T) {
-	const start = "backbar_probe=1\nsudo=1\nattempt=" + `{"schema":1,"updated":"2026-12-22T08:00:00Z","action":"deploy","exit_code":0,`
+	const start = "backbar_probe=1\nsudo=1\nattempt_exit=0\nattempt=" + `{"schema":1,"updated":"2026-12-22T08:00:00Z","action":"deploy","exit_code":0,`
 	for _, tc := range []struct {
 		record, want, unwanted string
 		plan, held             bool
