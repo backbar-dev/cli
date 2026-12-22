@@ -140,7 +140,7 @@ version and platform.
 | `backbar declare --image IMAGE` | Prints a draft `backbar.yaml` for a third-party image already on this computer. |
 | `backbar lint` | Checks the app’s `backbar.yaml` against the draft schema and local references. Runs offline without Git, Go or a Makefile. |
 | `backbar check` | Runs the repository's own checks: an app's `make ci`, a site's `make check`, or a server repo's file, inventory and Caddy route checks. For copies with `backbar.yaml` it also checks the decisions and generated files. |
-| `backbar status` | Shows local state. In a server repo, it also shows the live release, the result of `auto-deploy.service` and the last conformance check. For a deploy resumed at boot, see “Knowing a deploy has finished” in `scaffold/docs/16-working-on-a-server.md`. |
+| `backbar status` | Shows local state. In a server repo, it also shows the live release, the result of `auto-deploy.service` and the last conformance check. With passwordless administrator access, it can show the recorded deploy attempt, containers, Backbar requests and grants, and backup-job freshness. For a deploy resumed at boot, see “Knowing a deploy has finished” in `scaffold/docs/16-working-on-a-server.md`. |
 | `backbar deploy wait` | Waits until the intended release is serving. |
 | `backbar repo health` | Reports merge times, workflow failures and pull requests needing attention. |
 | `backbar schema commands` | Prints the command catalogue, with every flag, output schema version, error code and exit code. |
@@ -362,11 +362,20 @@ backbar holds no credentials and never signs a commit. It uses the git, ssh
 and gh sign-ins already set up on the machine, and it runs ssh in batch mode,
 so ssh fails rather than asks for a passphrase.
 
-Everything backbar sends to a server is one of two fixed scripts in
-`internal/remote`. Both read only, and both use `sudo -n` only in front of
-`cat`, `journalctl` and `true`. A test checks every command word in them. If
-sudo would need a password, backbar reports the field as unavailable rather
-than asking.
+Everything backbar sends to a server is one of three fixed read-only scripts
+in `internal/remote`. They use non-interactive `sudo -n` for literal file
+reads and status reads. If sudo requires a password, the script
+skips the administrator reads. The status
+script reads the version manifest, decision report, freshness record and
+attempt summary when available. It matches the manifest and decisions to the
+same live release and capture time. If complete captures disagree, it
+reads once more within the same timeout. The decisions show requested image
+digests and grants. The manifest shows observed container digests and states.
+Backup freshness describes the time of the scheduled check. Before the
+first job record, the latest individual service stamp can supply an
+estimate. The last success of the whole job stays unknown in that case. Each report
+has a 1 MiB limit after line breaks are removed. Missing, oversized or
+stale release data leaves the corresponding observation unavailable.
 
 backbar never edits a `.env` file on a server and never puts a secret on a
 command line. An app's settings are changed with the server repo's
@@ -405,6 +414,12 @@ or count its changes.
 `deploy wait` reports when it uses a cached local origin ref. The signature
 field reports `N` for an unsigned commit and `E` for a signature the CLI has not verified.
 The server checks release signatures.
+
+For the latest journal entry, status uses
+`sudo -n /usr/local/sbin/vps-deployd status --summary`. A plan can be the
+latest entry even after a failed update. On older releases an app held at
+precheck can have a recorded exit of zero. See `plan_only` and `held` in
+the JSON attempt alongside the recorded exit.
 
 `check` in a server repo runs the scaffold's own copies of
 `check-server-files.sh`, `check-inventory.sh` and `check-generated-sync.sh`,

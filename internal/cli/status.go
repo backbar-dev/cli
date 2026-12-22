@@ -33,12 +33,13 @@ type Local struct {
 
 // Remote is the server's deployed state, as read through the admin alias.
 type Remote struct {
-	Target           Target        `json:"target"`
-	Reachable        bool          `json:"reachable"`
-	State            *remote.State `json:"state"`
-	LiveIsOriginTip  *bool         `json:"live_is_origin_tip"`
-	HostLayerCurrent *bool         `json:"host_layer_current"`
-	CommandsRun      []string      `json:"commands_run"`
+	Administrator    *remote.Administrator `json:"administrator,omitempty"`
+	Target           Target                `json:"target"`
+	Reachable        bool                  `json:"reachable"`
+	State            *remote.State         `json:"state"`
+	LiveIsOriginTip  *bool                 `json:"live_is_origin_tip"`
+	HostLayerCurrent *bool                 `json:"host_layer_current"`
+	CommandsRun      []string              `json:"commands_run"`
 }
 
 // StatusResult is the output of backbar status.
@@ -208,15 +209,16 @@ func runStatus(ctx context.Context, dir, aliasFlag, branch string, local, offlin
 	if te != nil {
 		return res, te
 	}
-	rm.CommandsRun = append(rm.CommandsRun, "ssh "+t.Alias+" <remote.ProbeScript: readlink, sed -n, systemctl show, sudo -n cat, sudo -n journalctl>")
-	st, r, ok := remote.Probe(ctx, t.Alias)
+	rm.CommandsRun = append(rm.CommandsRun, "ssh "+t.Alias+" <remote.StatusScript: readlink, sed -n, systemctl show, sudo -n cat, sudo -n journalctl, sudo -n /usr/local/sbin/vps-deployd status --summary>")
+	r := remote.RunStatus(ctx, t.Alias)
+	st, admin, ok := remote.ParseStatus(r.Output)
 	if !ok {
 		if r.ExitCode == 255 || r.StartErr != nil {
 			return res, errs.New(errs.SSHUnreachable, "Try again shortly. If it persists, run backbar doctor; do not try other aliases or keys.", "no answer from %s: %s", t.Alias, firstLine(r.Output))
 		}
 		return res, errs.New(errs.RemoteUnexpected, "Run backbar doctor, then try again.", "%s answered, but not with the probe's output (exit %d)", t.Alias, r.ExitCode)
 	}
-	rm.Reachable, rm.State = true, &st
+	rm.Reachable, rm.State, rm.Administrator = true, &st, admin
 	if st.LiveCommit != "" && res.Local.OriginTip != "" {
 		rm.LiveIsOriginTip = boolp(st.LiveCommit == res.Local.OriginTip)
 	}
@@ -257,13 +259,16 @@ func printStatus(w io.Writer, r StatusResult) {
 		return
 	}
 	fmt.Fprintf(w, "  live release %s (release tree %v), origin tip live: %s\n", shortSHA(s.LiveCommit), s.ReleaseTree, yesNo(r.Remote.LiveIsOriginTip))
-	fmt.Fprintf(w, "  auto-deploy %s, last result %s; last deploy line: %s (%s)\n", s.AutoDeploy.ActiveState, s.AutoDeploy.Result, s.LastDeployLine, s.LastOutcome)
+	fmt.Fprintf(w, "  auto-deploy service %s, unit result %s, last deploy line %s (%s)\n", s.AutoDeploy.ActiveState, s.AutoDeploy.Result, displayText(s.LastDeployLine), s.LastOutcome)
 	if s.Held != "" {
 		fmt.Fprintf(w, "  held commit %s\n", shortSHA(s.Held))
 	}
 	fmt.Fprintf(w, "  host layer applied %s, current: %s\n", shortSHA(s.HostApplied), yesNo(r.Remote.HostLayerCurrent))
 	if s.Conformance.Available {
 		fmt.Fprintf(w, "  conformance: %d of %d failed (%s)\n", s.Conformance.Failed, s.Conformance.Checked, s.Conformance.CheckedAt)
+	}
+	if r.Remote.Administrator != nil {
+		printAdministrator(w, r.Remote.Administrator)
 	}
 	for _, u := range s.Unavailable {
 		fmt.Fprintf(w, "  not read: %s\n", u)
