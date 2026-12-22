@@ -152,7 +152,7 @@ for the rules on access and signing.
 
 Already running a server? Run backbar doctor first. It checks this machine's tools and signing settings,
 and it checks that the server answers through its admin alias. backbar status
-compares the live release with the origin's tip and shows the result of
+compares the selected release with the origin's tip and shows the result of
 auto-deploy.service and the last conformance check. For a deploy resumed
 at boot, see “Knowing a deploy has finished” in scaffold/docs/16.
 

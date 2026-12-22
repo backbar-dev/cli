@@ -65,9 +65,9 @@ func deployCmd(a *app) *cobra.Command {
 	w := &cobra.Command{
 		Use:   "wait",
 		Short: "Wait until the intended release is serving, by X-Release where the app sends it, otherwise by the release-tree commit",
-		Long: "In a server repo, deploy wait waits until the server's release tree (/opt/deploy) points at the\n" +
-			"intended commit, the origin's tip unless --commit says otherwise, and the auto-deploy unit has\n" +
-			"finished. With --url it also waits until the app answers with X-Release naming --release.\n" +
+		Long: "In a server repo, deploy wait checks that the release tree and the last deployment record\n" +
+			"both name the intended commit and that auto-deploy has finished. The target defaults to\n" +
+			"the origin's tip. With --url it also waits for the app to answer with X-Release naming --release.\n" +
 			"In an app repo, --url is required, and the release is HEAD's first 12 characters unless\n" +
 			"--release says otherwise. --timeout 0 checks once without waiting.",
 		Args: cobra.NoArgs,
@@ -239,6 +239,8 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 		res.Polls++
 		serverOK, httpOK := true, true
 		if res.Server != nil {
+			// A previous poll may have passed the server check while HTTP was pending.
+			res.Server.Serving = false
 			st, r, ok := remote.Probe(ctx, target.Alias)
 			if !ok {
 				if time.Now().After(deadline) {
@@ -256,10 +258,18 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 				}
 				if st.Held != "" && st.Held == res.TargetCommit {
 					return finish(&res, start), errs.New(errs.DeployHeld,
-						"An administrator releases the hold with 'sudo vps-release unhold' once the cause is fixed (scaffold docs/15). backbar does not.",
+						"Use a reviewed fix in a later commit. An incompatible migration needs an administrator’s decision. An administrator can run 'sudo vps-release unhold' to retry this revision only after fixing the cause outside the repository.",
 						"%s is held on the server", shortSHA(st.Held))
 				}
-				sw.Serving = st.LiveCommit == res.TargetCommit && st.AutoDeploy.ActiveState != "activating"
+				// The release link switches before Compose starts the new app.
+				// After an interruption even an idle unit can have the old app running.
+				if !st.SudoNoPass && st.LastDeployed == "" {
+					return finish(&res, start), errs.New(errs.ReleaseUnverifiable,
+						"Check the deployment with the server administrator or verify the app from its repo with --url and --release.",
+						"the last deployment record is unavailable through %s", target.Alias)
+				}
+				sw.Serving = st.LiveCommit == res.TargetCommit && st.LastDeployed == res.TargetCommit &&
+					st.AutoDeploy.ActiveState != "" && st.AutoDeploy.ActiveState != "activating"
 				serverOK = sw.Serving
 				if !sw.Serving && st.AutoDeploy.ActiveState != "activating" && st.AutoDeploy.Result != "" && st.AutoDeploy.Result != "success" {
 					if fin, ok := parseUnitTime(st.AutoDeploy.FinishedAt); ok && fin.After(start) {
@@ -316,7 +326,7 @@ func printWait(w io.Writer, r WaitResult) {
 	fmt.Fprintf(w, "Waiting for commit %s release %s by %s: serving %v after %d poll(s), %ds\n",
 		shortSHA(r.TargetCommit), r.TargetRelease, strings.Join(r.Methods, " and "), r.Serving, r.Polls, r.WaitedSeconds)
 	if s := r.Server; s != nil {
-		fmt.Fprintf(w, "  server %s: live %s, auto-deploy %s/%s; last deploy line: %s\n", s.Alias, shortSHA(s.LiveCommit), s.ActiveState, s.Result, s.LastDeployLine)
+		fmt.Fprintf(w, "  server %s: selected %s, auto-deploy %s/%s; last deploy line: %s\n", s.Alias, shortSHA(s.LiveCommit), s.ActiveState, s.Result, s.LastDeployLine)
 	}
 	if h := r.HTTP; h != nil {
 		fmt.Fprintf(w, "  %s: HTTP %d, X-Release %q %s\n", h.URL, h.StatusCode, h.ReleaseHeader, h.Error)
