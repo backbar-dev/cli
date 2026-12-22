@@ -30,7 +30,7 @@ type Result struct {
 	ExitCode  int // -1 when the command could not start or was killed
 	Output    string
 	Duration  time.Duration
-	StartErr  error // set when the program was not found or could not start
+	StartErr  error // command setup or pipe error, including exec.ErrWaitDelay
 	Oversized bool  // true when stdout and stderr together exceeded the configured limit
 }
 
@@ -55,8 +55,9 @@ type Opts struct {
 	Dir            string
 	Env            []string // added to the current environment
 	Timeout        time.Duration
-	Stdin          string // fed to the command; empty means /dev/null
-	MaxOutputBytes int    // combined stdout/stderr cap; zero leaves output unbounded
+	WaitDelay      time.Duration // optional bound on inherited pipes after exit or cancellation
+	Stdin          string        // fed to the command; empty means /dev/null
+	MaxOutputBytes int           // combined stdout/stderr cap; zero leaves output unbounded
 }
 
 type outputLimit struct {
@@ -110,7 +111,7 @@ func Run(ctx context.Context, o Opts, name string, args ...string) Result {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = o.Dir
 	cmd.Env = append(os.Environ(), o.Env...)
-	cmd.WaitDelay = PipeWaitDelay
+	cmd.WaitDelay = o.WaitDelay
 	if o.Stdin != "" {
 		cmd.Stdin = strings.NewReader(o.Stdin)
 	} // a nil Stdin is /dev/null

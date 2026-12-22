@@ -104,7 +104,7 @@ func AliasConfigured(ctx context.Context, alias string) bool {
 // Run sends one of the fixed scripts to alias. BatchMode stops ssh from asking
 // for a passphrase or a password, so a key that is not loaded fails at once.
 func Run(ctx context.Context, alias, script string) runx.Result {
-	return runx.Run(ctx, runx.Opts{Timeout: 60 * time.Second}, SSHBinary(), sshArgs(alias, script)...)
+	return runx.Run(ctx, runx.Opts{Timeout: time.Minute, WaitDelay: runx.PipeWaitDelay}, SSHBinary(), sshArgs(alias, script)...)
 }
 
 func sshArgs(alias, script string) []string {

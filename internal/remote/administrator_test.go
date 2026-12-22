@@ -27,7 +27,7 @@ func TestStatusCaptureSharesOneDeadlineAndLimitsBothReads(t *testing.T) {
 		if !ok || deadline.Before(start.Add(59*time.Second)) || deadline.Add(runx.PipeWaitDelay).After(time.Now().Add(time.Minute)) {
 			t.Fatalf("unexpected capture deadline %v", deadline)
 		}
-		if opts.Timeout != time.Minute || opts.MaxOutputBytes != 8<<20 || opts.Stdout == nil {
+		if opts.Timeout != time.Minute || opts.MaxOutputBytes != 8<<20 || opts.WaitDelay != runx.PipeWaitDelay || opts.Stdout == nil {
 			t.Fatal("each capture needs a timeout, a local reply limit and separate stdout")
 		}
 		n := len(args)

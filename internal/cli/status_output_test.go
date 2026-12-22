@@ -23,6 +23,7 @@ func TestPrintStatusRemovesControlCharacters(t *testing.T) {
 				AutoDeploy:     remote.AutoDeploy{ActiveState: "ac\ttive", Result: "suc\x1bcess"},
 				LastDeployLine: "de\tploy finished",
 				LastOutcome:    "probes_passed",
+				Held:           "12\t345\x1b67890",
 				Conformance: remote.Conformance{
 					Available: true, Checked: 1, CheckedAt: "2026-12-22\x1bT10:\t00:00Z",
 				},
@@ -68,6 +69,7 @@ func TestPrintStatusRemovesControlCharacters(t *testing.T) {
 	}
 	for _, want := range []string{
 		"auto-deploy service active, unit result success, last deploy line deploy finished",
+		"held commit 1234567890",
 		"conformance: 0 of 1 failed (2026-12-22T10:00:00Z)",
 		"not read: backup data unavailable",
 		"Update 2026-12-22T10:01:00Z  auto  rolled-back",
@@ -151,5 +153,31 @@ exit "$code"
 		if strings.Contains(output, unwantedStdout) || strings.Contains(output, unwantedStderr) {
 			t.Errorf("status reports extra SSH output: %q", output)
 		}
+	}
+}
+
+func TestStatusSSHWaitDelayDiscardsCompleteReply(t *testing.T) {
+	const privateLine = "complete fixture response"
+	live := strings.Repeat("b", 40)
+	dir := serverFixture(t, "")
+	log := fakeSSH(t, probeAnswer(live, "inactive", "success", "deploy_line="+privateLine))
+	t.Setenv("BASE_FAKE_SSH", os.Getenv("BACKBAR_SSH"))
+	wrapper := filepath.Join(filepath.Dir(log), "ssh-with-inherited-pipe")
+	write(t, wrapper, `#!/bin/sh
+if [ "$1" = -G ]; then exec "$BASE_FAKE_SSH" "$@"; fi
+"$BASE_FAKE_SSH" "$@" || exit "$?"
+sleep 1 2>/dev/null &
+exit 0
+`, 0o755)
+	t.Setenv("BACKBAR_SSH", wrapper)
+
+	var out, stderr bytes.Buffer
+	code := Main([]string{"status", "--offline", "--dir", dir}, &out, &stderr)
+	got := out.String() + stderr.String()
+	if code != errs.ExitTransient || !strings.Contains(got, "connection to fixture-admin did not close cleanly") {
+		t.Fatalf("status exit %d: %q", code, got)
+	}
+	if strings.Contains(got, privateLine) || strings.Contains(got, live[:12]) {
+		t.Fatalf("status reported data from the discarded reply: %q", got)
 	}
 }

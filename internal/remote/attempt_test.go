@@ -54,6 +54,14 @@ func TestParseAttemptOptionalExit(t *testing.T) {
 	}
 }
 
+func TestParseAttemptDoesNotTrustPlanOnlyWireFlag(t *testing.T) {
+	raw := `{"schema":1,"updated":"2026-12-22T09:25:00Z","action":"auto","state":"skipped","exit_code":3,"plan_only":true}`
+	attempt, ok := parseAttempt(raw)
+	if !ok || attempt.PlanOnly {
+		t.Fatalf("wire plan_only was trusted: %+v, %v", attempt, ok)
+	}
+}
+
 func TestParseAttemptUnavailable(t *testing.T) {
 	const base = `{"schema":1,"updated":"2026-12-22T09:25:00Z","action":"deploy",`
 	for _, raw := range []string{

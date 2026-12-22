@@ -51,12 +51,19 @@ func TestRunUnboundedSeparateStdoutKeepsPriorBehavior(t *testing.T) {
 
 func TestRunWaitDelayBoundsInheritedPipes(t *testing.T) {
 	start := time.Now()
-	r := Run(t.Context(), Opts{Timeout: 2 * time.Second}, "sh", "-c", "sleep 1 &")
-	if elapsed := time.Since(start); elapsed > time.Second {
+	r := Run(t.Context(), Opts{Timeout: 2 * time.Second, WaitDelay: 100 * time.Millisecond}, "sh", "-c", "sleep 1 &")
+	if elapsed := time.Since(start); elapsed > 750*time.Millisecond {
 		t.Fatalf("Run waited %s for an inherited pipe", elapsed)
 	}
 	if r.OK() {
 		t.Fatal("Run treated an inherited-pipe wait as success")
+	}
+}
+
+func TestRunDefaultWaitsForInheritedPipeOutput(t *testing.T) {
+	r := Run(t.Context(), Opts{Timeout: 2 * time.Second}, "sh", "-c", "(sleep 0.35; printf late) & printf early")
+	if !r.OK() || r.Oversized || r.Output != "earlylate" {
+		t.Fatalf("default Run did not preserve inherited-pipe output: %+v", r)
 	}
 }
 

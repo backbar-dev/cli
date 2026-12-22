@@ -2,8 +2,10 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"strconv"
 	"strings"
 
@@ -218,6 +220,9 @@ func runStatus(ctx context.Context, dir, aliasFlag, branch string, local, offlin
 		// RunStatus returns only the SSH diagnostic stream on failure.
 		detail := []rune(displayText(firstLine(r.Output)))
 		message := "no answer from " + t.Alias
+		if errors.Is(r.StartErr, exec.ErrWaitDelay) {
+			message = "connection to " + t.Alias + " did not close cleanly"
+		}
 		if len(detail) > 0 {
 			message += ": " + string(detail[:min(len(detail), 200)])
 		}

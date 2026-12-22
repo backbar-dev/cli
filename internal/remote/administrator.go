@@ -68,7 +68,10 @@ func runStatus(ctx context.Context, alias string, run func(context.Context, runx
 	defer cancel()
 	read := func() runx.Result {
 		var stdout strings.Builder
-		opts := runx.Opts{Timeout: 60 * time.Second, MaxOutputBytes: statusReplyLimit, Stdout: &stdout}
+		opts := runx.Opts{
+			Timeout: time.Minute, WaitDelay: runx.PipeWaitDelay,
+			MaxOutputBytes: statusReplyLimit, Stdout: &stdout,
+		}
 		r := run(budget, opts, SSHBinary(), sshArgs(alias, StatusScript)...)
 		// On a failure only stderr is diagnostic. Never echo probe values.
 		if r.OK() {
