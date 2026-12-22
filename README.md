@@ -137,6 +137,7 @@ version and platform.
 | `backbar context` | Shows the project type, its name, the target server and what backbar believes this checkout can do. |
 | `backbar doctor` | Checks the tools on this machine and the commit signing settings. In a server repo, it also checks that the server answers through its admin alias. |
 | `backbar init` | Works out the kind of repository and hands over to its own setup script. |
+| `backbar declare --image IMAGE` | Prints a draft `backbar.yaml` for a third-party image already on this computer. |
 | `backbar lint` | Checks the app’s `backbar.yaml` against the draft schema and local references. Runs offline without Git, Go or a Makefile. |
 | `backbar check` | Runs the repository's own checks: an app's `make ci`, a site's `make check`, or a server repo's file, inventory and Caddy route checks. For copies with `backbar.yaml` it also checks the decisions and generated files. |
 | `backbar status` | Shows local state. In a server repo, it also shows the live release, the result of `auto-deploy.service` and the last conformance check. For a deploy resumed at boot, see “Knowing a deploy has finished” in `scaffold/docs/16-working-on-a-server.md`. |
@@ -146,6 +147,28 @@ version and platform.
 
 Every command takes `--json` and `--dir`. Run `backbar <command> --help` for a
 command's flags.
+
+## Start with an existing image
+
+Use the app author’s declaration if they supply one. For a third-party
+image, use a local Docker context with a Unix socket and an image you
+already have. For example, this mail viewer serves HTTP on port 8025 and needs a
+writable temporary folder.
+
+```sh
+backbar declare --image mail-viewer:1 --port 8025 --temp /tmp
+```
+
+The command reads local image metadata. It never pulls or starts the image.
+If the image exposes multiple ports or none, give `--port`. If its check
+calls curl or wget directly, confirm the replacement with `--health-path`.
+Other checks stay in place. Choose `--files`, `--sqlite`,
+`--cache` or `--temp` for each writable folder. Check which records must
+survive a restart before choosing temporary storage.
+
+Review the proposed data class, routes and health check. Save the reviewed
+output as `backbar.yaml` and run `backbar lint`. With `--json`, the draft
+is in `result.yaml`. The server operator approves access separately.
 
 ## Check an app declaration offline
 
