@@ -1,11 +1,9 @@
 // Package remote reads a server's deployed state through its admin alias.
 //
-// Everything sent to a server is one of the fixed scripts in this file. Each
-// is read-only: it reads links, files and unit properties, and the only sudo
-// it runs is "sudo -n" in front of cat, journalctl or true. "-n" means sudo
-// never asks for a password; where sudo would need one, the read is skipped
-// and the field is reported as unavailable. TestScriptsAreReadOnly holds the
-// scripts to that.
+// The fixed read-only scripts use sudo -n for literal file reads, journalctl,
+// true and one exact deployd status command. No prompt or fallback to the
+// journal-maintaining status command is allowed. TestScriptsAreReadOnly
+// checks the command words and the full deployd invocation.
 //
 // No secret reaches a command line: the scripts carry no values from the
 // laptop at all, and auditd on the server records them as written here.
@@ -28,9 +26,9 @@ import (
 const PingScript = `echo backbar_ping=1
 if sudo -n true 2>/dev/null; then echo sudo=1; else echo sudo=0; fi`
 
-// ProbeScript reads the deployed state. The paths are the release tree's
+// Both probes read the deployed state. The paths are the release tree's
 // (scaffold docs/15) and the conformance check's (docs/12).
-const ProbeScript = `echo backbar_probe=1
+const probeStart = `echo backbar_probe=1
 echo "deploy_link=$(readlink /opt/deploy 2>/dev/null)"
 if [ -r /opt/deploy/.release ]; then sed -n 's/^commit=/release_commit=/p; s/^scaffold=/release_scaffold=/p; s/^exported=/release_exported=/p' /opt/deploy/.release; fi
 systemctl show auto-deploy.service -p ActiveState -p Result -p ExecMainStatus -p ExecMainExitTimestamp 2>/dev/null | sed 's/^/unit_/'
@@ -42,6 +40,37 @@ echo "held=$($S cat /var/lib/vps-deploy/hold 2>/dev/null)"
 echo "site_applied=$($S cat /var/lib/vps-site-applied 2>/dev/null)"
 echo "conformance=$($S cat /var/lib/vps-conformance/last.json 2>/dev/null | tr -d '\n')"
 echo "deploy_line=$($S journalctl -u auto-deploy.service -n 400 --no-pager -o cat 2>/dev/null | grep -E '^vps-deploy' | tail -n 1 | cut -c1-300)"
+`
+
+// ProbeScript keeps deploy --wait limited to the original checks.
+const ProbeScript = probeStart + `echo backbar_probe_end=1`
+
+const statusJSONLimit = 1 << 20
+
+// StatusScript reads administrator observations only after sudo -n true
+// succeeds. Each read sends one byte past the limit to let Parse detect
+// overflow even when the truncated text is valid JSON.
+const StatusScript = probeStart + `if [ -n "$S" ]; then
+printf 'manifest='
+$S cat /var/lib/vps-deploy/version-manifest.json 2>/dev/null | tr -d '\r\n' | head -c 1048577
+printf '\n'
+printf 'decisions='
+$S cat /var/lib/vps-deploy/decision-report.json 2>/dev/null | tr -d '\r\n' | head -c 1048577
+printf '\n'
+if [ ! -f /usr/local/sbin/vps-deployd ]; then
+echo attempt_exit=missing
+elif summary=$(sudo -n /usr/local/sbin/vps-deployd status --summary 2>/dev/null); then
+echo attempt_exit=0
+printf 'attempt='
+printf '%s' "$summary" | tr -d '\r\n' | head -c 1048577
+printf '\n'
+else
+printf 'attempt_exit=%d\n' "$?"
+fi
+printf 'freshness='
+$S cat /var/lib/vps-notify/job-results/freshness.json 2>/dev/null | tr -d '\r\n' | head -c 1048577
+printf '\n'
+fi
 echo backbar_probe_end=1`
 
 // SSHBinary is the ssh program: $BACKBAR_SSH when set (the tests' fake ssh),
@@ -75,22 +104,34 @@ func AliasConfigured(ctx context.Context, alias string) bool {
 // Run sends one of the fixed scripts to alias. BatchMode stops ssh from asking
 // for a passphrase or a password, so a key that is not loaded fails at once.
 func Run(ctx context.Context, alias, script string) runx.Result {
-	return runx.Run(ctx, runx.Opts{Timeout: 60 * time.Second}, SSHBinary(),
-		"-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=10",
-		"--", alias, script)
+	return runx.Run(ctx, runx.Opts{Timeout: time.Minute, WaitDelay: runx.PipeWaitDelay}, SSHBinary(), sshArgs(alias, script)...)
+}
+
+func sshArgs(alias, script string) []string {
+	return []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=10",
+		"--", alias, script}
 }
 
 // Parse reads the key=value lines a script prints.
 func Parse(out string) map[string]string {
 	m := map[string]string{}
-	s := bufio.NewScanner(strings.NewReader(out))
-	s.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for s.Scan() {
-		k, v, ok := strings.Cut(s.Text(), "=")
+	for line := range strings.SplitSeq(out, "\n") {
+		k, v, ok := strings.Cut(line, "=")
+		switch k {
+		case "manifest", "decisions", "freshness", "attempt":
+			if len(v) > statusJSONLimit {
+				delete(m, k)
+				continue
+			}
+		}
+		if len(line) >= 4*1024*1024 {
+			// Keep the existing scan limit for other probe fields.
+			break
+		}
 		if !ok || k == "" || strings.ContainsAny(k, " \t") {
 			continue
 		}
-		m[k] = strings.TrimSpace(v)
+		m[k] = strings.Clone(strings.TrimSpace(v))
 	}
 	return m
 }
@@ -171,7 +212,10 @@ func Outcome(line string) string {
 		return "unknown"
 	case strings.Contains(l, "answered as their access rules declare"):
 		return "probes_passed"
-	case strings.Contains(l, "rolling back") || strings.Contains(l, "rolled back") || strings.Contains(l, "previous release is live again"):
+	case strings.Contains(l, "not been rolled back") || strings.Contains(l, "not rolled back"):
+		return "failed"
+	case strings.Contains(l, "rolling back") || strings.Contains(l, "rolled back") ||
+		strings.Contains(l, "vps-deploy rolled it back") || strings.Contains(l, "previous release is live again"):
 		return "rolled_back"
 	case strings.Contains(l, "refusing") || strings.Contains(l, "failed") || strings.Contains(l, "giving up") || strings.Contains(l, "did not come up"):
 		return "failed"
@@ -184,7 +228,10 @@ func Outcome(line string) string {
 // ParseState turns ProbeScript's output into State. ok is false when the
 // output does not come from the probe at all.
 func ParseState(out string) (State, bool) {
-	m := Parse(out)
+	return parseState(Parse(out))
+}
+
+func parseState(m map[string]string) (State, bool) {
 	if m["backbar_probe"] != "1" || m["backbar_probe_end"] != "1" {
 		return State{}, false
 	}

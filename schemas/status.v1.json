@@ -107,6 +107,246 @@
       "type": "object|null"
     },
     {
+      "path": "result.remote.administrator",
+      "type": "object|null"
+    },
+    {
+      "path": "result.remote.administrator.attempt",
+      "type": "object|null"
+    },
+    {
+      "path": "result.remote.administrator.attempt.action",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.attempt.exit_code",
+      "type": "integer|null"
+    },
+    {
+      "path": "result.remote.administrator.attempt.held",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote.administrator.attempt.held_apps",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.administrator.attempt.held_apps[]",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.attempt.held_services",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.administrator.attempt.held_services[]",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.attempt.new_head",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.attempt.plan_only",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote.administrator.attempt.precheck_held",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.administrator.attempt.precheck_held[]",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.attempt.state",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.attempt.updated",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.backups",
+      "type": "object|null"
+    },
+    {
+      "path": "result.remote.administrator.backups.checked_at",
+      "type": "integer"
+    },
+    {
+      "path": "result.remote.administrator.backups.copies",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.administrator.backups.copies[]",
+      "type": "object"
+    },
+    {
+      "path": "result.remote.administrator.backups.copies[].freshness",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.backups.copies[].last_success",
+      "type": "integer"
+    },
+    {
+      "path": "result.remote.administrator.backups.copies[].name",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.backups.job",
+      "type": "object"
+    },
+    {
+      "path": "result.remote.administrator.backups.job.freshness",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.backups.job.last_attempt",
+      "type": "integer"
+    },
+    {
+      "path": "result.remote.administrator.backups.job.last_success",
+      "type": "integer"
+    },
+    {
+      "path": "result.remote.administrator.backups.job.latest_result",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.backups.job.seed_stamp",
+      "type": "integer"
+    },
+    {
+      "path": "result.remote.administrator.backups.job.source",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.decisions",
+      "type": "object|null"
+    },
+    {
+      "path": "result.remote.administrator.decisions.commit",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[]",
+      "type": "object"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].copy",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].image_digest",
+      "type": "string|null"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].report",
+      "type": "object|null"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].report.copy",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].report.report",
+      "type": "integer"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].report.rows",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].report.rows[]",
+      "type": "object"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].report.rows[].*",
+      "type": "any"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].report.server",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].report.server[]",
+      "type": "object"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].report.server[].*",
+      "type": "any"
+    },
+    {
+      "path": "result.remote.administrator.decisions.copies[].report.title",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.decisions.runtime_observed",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote.administrator.decisions.written_at",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.journal_status",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.manifest",
+      "type": "object|null"
+    },
+    {
+      "path": "result.remote.administrator.manifest.services",
+      "type": "array"
+    },
+    {
+      "path": "result.remote.administrator.manifest.services[]",
+      "type": "object"
+    },
+    {
+      "path": "result.remote.administrator.manifest.services[].container",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.manifest.services[].pinned_digest",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.manifest.services[].revision",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.manifest.services[].service",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.manifest.services[].status",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.manifest.services_known",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote.administrator.manifest.services_partial",
+      "type": "boolean"
+    },
+    {
+      "path": "result.remote.administrator.manifest.written_at",
+      "type": "string"
+    },
+    {
+      "path": "result.remote.administrator.role_holders_known",
+      "type": "boolean"
+    },
+    {
       "path": "result.remote.commands_run",
       "type": "array"
     },

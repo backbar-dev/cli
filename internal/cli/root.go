@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -87,10 +89,13 @@ func emit[T any](a *app, path string, result T, e *errs.Error, text func(io.Writ
 	}
 	if a.json {
 		env := Envelope[T]{SchemaVersion: s.schemaVersion, Command: path, BackbarVersion: Version, OK: e == nil, Result: result, Error: e}
-		enc := json.NewEncoder(a.out)
+		var buf strings.Builder
+		enc := json.NewEncoder(&buf)
 		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
-		_ = enc.Encode(env)
+		if enc.Encode(env) == nil {
+			_, _ = io.WriteString(a.out, escapeJSONControls(buf.String()))
+		}
 		return
 	}
 	if text != nil {
@@ -105,6 +110,26 @@ func emit[T any](a *app, path string, result T, e *errs.Error, text func(io.Writ
 			fmt.Fprintln(a.errw, "This needs a person: stop and ask the owner.")
 		}
 	}
+}
+
+// encoding/json leaves DEL, C1 and bidi controls literal. Escape them after
+// encoding so JSON readers recover the original strings, including map keys.
+func escapeJSONControls(s string) string {
+	var out strings.Builder
+	start := 0
+	for i, r := range s {
+		if r < 0x7f || (r > 0x9f && !unicode.Is(unicode.Bidi_Control, r)) {
+			continue
+		}
+		out.WriteString(s[start:i])
+		fmt.Fprintf(&out, `\u%04x`, r)
+		start = i + utf8.RuneLen(r)
+	}
+	if start == 0 {
+		return s
+	}
+	out.WriteString(s[start:])
+	return out.String()
 }
 
 // NewRoot builds the command tree.
