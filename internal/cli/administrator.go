@@ -67,6 +67,21 @@ func printDecisions(w io.Writer, a *remote.Administrator) {
 	if !a.Decisions.RuntimeObserved {
 		fmt.Fprintln(w, "    No runtime observations in the decision report. Approval unknown.")
 	}
+	// Machine repeats whole-server warnings in each copy. Show them once,
+	// before any grant that might still be awaiting approval.
+	seen := make(map[string]bool)
+	for _, c := range a.Decisions.Copies {
+		if c.Report == nil {
+			continue
+		}
+		for _, r := range c.Report.Server {
+			line, _ := r["line"].(string)
+			if line = displayText(line); line != "" && !seen[line] {
+				fmt.Fprintf(w, "    %s\n", line)
+				seen[line] = true
+			}
+		}
+	}
 	for _, c := range a.Decisions.Copies {
 		if c.Report == nil || c.ImageDigest == nil {
 			fmt.Fprintf(w, "    %s  decisions unavailable\n", displayText(c.Copy))
@@ -80,6 +95,15 @@ func printDecisions(w io.Writer, a *remote.Administrator) {
 			}
 		}
 		fmt.Fprintln(w)
+		// A partial runtime report can lack approval for just this copy.
+		if a.Decisions.RuntimeObserved {
+			for _, r := range c.Report.Rows {
+				if r["row"] == "approval" && r["known"] == false {
+					line, _ := r["line"].(string)
+					fmt.Fprintf(w, "      %s\n", displayText(line))
+				}
+			}
+		}
 		// The full request, justification, source and optional observations
 		// remain in --json. Keep the terminal focused on explicit grants.
 		for _, r := range c.Report.Rows {
