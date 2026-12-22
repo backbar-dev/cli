@@ -67,6 +67,19 @@ func TestStatusHeldCommitCanStillBeLive(t *testing.T) {
 	}
 }
 
+func TestPrintStatusExplainsSignaturePresence(t *testing.T) {
+	for code, want := range map[string]string{
+		"E": "signature E, present but unverified by this CLI",
+		"N": "signature N, none present",
+	} {
+		var out bytes.Buffer
+		printStatus(&out, StatusResult{Local: Local{HeadSignature: code, OriginTipSource: "local-ref"}})
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("signature %q missing from status output %q", want, out.String())
+		}
+	}
+}
+
 func TestStatusUnreachableIsRetryable(t *testing.T) {
 	dir := serverFixture(t, "")
 	fakeSSH(t, "EXIT:255\nssh: connect to host fixture port 22: Operation timed out\n")
@@ -109,6 +122,68 @@ func TestDeployWaitServerReachesTarget(t *testing.T) {
 	}
 }
 
+func TestDeployWaitSwitchedBeforeRecorded(t *testing.T) {
+	dir := serverFixture(t, "")
+	old := run(t, dir, "git", "rev-parse", "HEAD")
+	write(t, filepath.Join(dir, "apps", "web", "web.caddy"), "# changed\n", 0o644)
+	head := commitAll(t, dir, "release B")
+	// After the link switches, the previous service result can still be
+	// success while the old app answers and boot recovery is outstanding.
+	done := probeAnswer(head, "inactive", "success", "")
+	switched := strings.Replace(done, "last_deployed="+head, "last_deployed="+old, 1)
+	var status bytes.Buffer
+	printStatus(&status, StatusResult{
+		Local:  Local{OriginTipSource: "local-ref"},
+		Remote: &Remote{State: &remote.State{ReleaseTree: true, LiveCommit: head, LastDeployed: old}},
+	})
+	if !strings.Contains(status.String(), "selected release "+shortSHA(head)) ||
+		!strings.Contains(status.String(), "last recorded deployment "+shortSHA(old)) {
+		t.Fatalf("status did not distinguish the two revisions: %s", status.String())
+	}
+	fakeSSH(t, switched)
+	code, env, raw := cli(t, "deploy", "wait", "--dir", dir, "--timeout", "0")
+	if code != 4 || errCode(env) != "DEPLOY_TIMEOUT" || get(env, "result", "server", "serving") != false || get(env, "result", "serving") != false {
+		t.Fatalf("link alone reported deployment: %d %s", code, raw)
+	}
+	fakeSSH(t, switched, done)
+	code, env, raw = cli(t, "deploy", "wait", "--dir", dir, "--interval", "10ms", "--timeout", "5s")
+	if code != 0 || get(env, "result", "polls") != float64(2) || get(env, "result", "serving") != true {
+		t.Fatalf("did not wait for the new deployment record: %d %s", code, raw)
+	}
+}
+
+func TestDeployWaitHoldWhileHTTPPending(t *testing.T) {
+	dir := serverFixture(t, "")
+	head := run(t, dir, "git", "rev-parse", "HEAD")
+	done := probeAnswer(head, "inactive", "success", "")
+	fakeSSH(t, done, strings.Replace(done, "held=\n", "held="+head+"\n", 1))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Release", "previous")
+	}))
+	defer srv.Close()
+	code, env, raw := cli(t, "deploy", "wait", "--dir", dir, "--url", srv.URL, "--release", "next", "--interval", "10ms", "--timeout", "5s")
+	if code != 3 || errCode(env) != "DEPLOY_HELD" || get(env, "result", "polls") != float64(2) ||
+		get(env, "result", "server", "serving") != false || get(env, "result", "serving") != false {
+		t.Fatalf("reported the previous poll's server result: %d %s", code, raw)
+	}
+}
+
+func TestDeployWaitMissingRecord(t *testing.T) {
+	dir := serverFixture(t, "")
+	head := run(t, dir, "git", "rev-parse", "HEAD")
+	first := strings.Replace(probeAnswer(head, "inactive", "success", ""), "last_deployed="+head, "last_deployed=", 1)
+	fakeSSH(t, first)
+	code, env, raw := cli(t, "deploy", "wait", "--dir", dir, "--timeout", "0")
+	if code != 4 || errCode(env) != "DEPLOY_TIMEOUT" {
+		t.Fatalf("first deployment still pending: %d %s", code, raw)
+	}
+	fakeSSH(t, strings.Replace(first, "sudo=1", "sudo=0", 1))
+	code, env, raw = cli(t, "deploy", "wait", "--dir", dir, "--timeout", "0")
+	if code != 2 || errCode(env) != "RELEASE_UNVERIFIABLE" {
+		t.Fatalf("unreadable deployment record: %d %s", code, raw)
+	}
+}
+
 func TestDeployWaitTimesOut(t *testing.T) {
 	dir := serverFixture(t, "")
 	fakeSSH(t, probeAnswer("1111111111111111111111111111111111111111", "inactive", "success", ""))
@@ -140,6 +215,10 @@ func TestDeployWaitLiveCommitStillHeld(t *testing.T) {
 	}
 	if got := get(env, "error", "message"); got != shortSHA(head)+" is held on the server" {
 		t.Fatalf("unexpected hold message: %v", got)
+	}
+	hint, _ := get(env, "error", "remediation").(string)
+	if !strings.Contains(hint, "later commit") || !strings.Contains(hint, "only after fixing the cause outside") {
+		t.Fatalf("held-deploy guidance did not distinguish a fix from retrying the same commit: %s", hint)
 	}
 }
 

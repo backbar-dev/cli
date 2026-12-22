@@ -56,7 +56,7 @@ func statusCmd(a *app) *cobra.Command {
 	var local, offline bool
 	c := &cobra.Command{
 		Use:   "status",
-		Short: "Show local state and, for a server repo, the live release, conformance and auto-deploy result (read-only)",
+		Short: "Show local state and, for a server repo, the selected release, recorded deployment, conformance and auto-deploy result (read-only)",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			res, e := runStatus(c.Context(), a.dir, alias, branch, local, offline)
@@ -261,7 +261,14 @@ func printStatus(w io.Writer, r StatusResult) {
 	}
 	l := r.Local
 	fmt.Fprintf(w, "Repository: %s (%s)\n", displayText(tilde(r.Repo.Root)), r.Repo.Kind)
-	fmt.Fprintf(w, "  branch %s at %s (signature %s), %d changed file(s)\n", displayText(l.Branch), shortSHA(l.Head), l.HeadSignature, l.DirtyFiles)
+	signature := l.HeadSignature
+	switch signature {
+	case "E":
+		signature += ", present but unverified by this CLI"
+	case "N":
+		signature += ", none present"
+	}
+	fmt.Fprintf(w, "  branch %s at %s (signature %s), %d changed file(s)\n", displayText(l.Branch), shortSHA(l.Head), signature, l.DirtyFiles)
 	fmt.Fprintf(w, "  origin/%s is %s (%s); ahead %d, behind %d\n", displayText(l.DeployBranch), shortSHA(l.OriginTip), l.OriginTipSource, l.Ahead, l.Behind)
 	if l.ScaffoldCommit != "" {
 		fmt.Fprintf(w, "  scaffold %s (checked-out copy moved: %v)\n", shortSHA(l.ScaffoldCommit), l.ScaffoldMoved)
@@ -275,7 +282,14 @@ func printStatus(w io.Writer, r StatusResult) {
 		fmt.Fprintln(w, "  not read")
 		return
 	}
-	fmt.Fprintf(w, "  live release %s (release tree %v), origin tip live: %s\n", displayText(shortSHA(s.LiveCommit)), s.ReleaseTree, yesNo(r.Remote.LiveIsOriginTip))
+	fmt.Fprintf(w, "  selected release %s (release tree %v), matches origin tip: %s\n", displayText(shortSHA(s.LiveCommit)), s.ReleaseTree, yesNo(r.Remote.LiveIsOriginTip))
+	if s.ReleaseTree {
+		recorded := displayText(shortSHA(s.LastDeployed))
+		if recorded == "" {
+			recorded = "unknown"
+		}
+		fmt.Fprintf(w, "  last recorded deployment %s\n", recorded)
+	}
 	fmt.Fprintf(w, "  auto-deploy service %s, unit result %s, last deploy line %s (%s)\n", displayText(s.AutoDeploy.ActiveState), displayText(s.AutoDeploy.Result), displayText(s.LastDeployLine), displayText(s.LastOutcome))
 	if s.Held != "" {
 		fmt.Fprintf(w, "  held commit %s\n", displayText(shortSHA(s.Held)))
