@@ -242,7 +242,8 @@ func runStatus(ctx context.Context, dir, aliasFlag, branch string, local, offlin
 	if st.LiveCommit != "" && res.Local.OriginTip != "" {
 		rm.LiveIsOriginTip = boolp(st.LiveCommit == res.Local.OriginTip)
 	}
-	if st.HostApplied != "" && st.ReleaseScaffold != "" && st.ReleaseScaffold != "none" {
+	// Machine writes the literal "unknown" when the site play cannot resolve its commit.
+	if runx.ValidObjectID(st.HostApplied) && runx.ValidObjectID(st.ReleaseScaffold) {
 		rm.HostLayerCurrent = boolp(st.HostApplied == st.ReleaseScaffold)
 	}
 	return res, nil
