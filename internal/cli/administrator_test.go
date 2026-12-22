@@ -147,3 +147,37 @@ func TestSeededBackupIsAnEstimate(t *testing.T) {
 		t.Fatal(b.String())
 	}
 }
+
+func TestDecisionWarningsPrecedeGrants(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	copies := []remote.CopyDecisions{}
+	for _, name := range []string{"notes", "letters"} {
+		copies = append(copies, remote.CopyDecisions{
+			Copy: name, ImageDigest: &digest,
+			Report: &remote.DecisionReport{
+				Server: []map[string]any{
+					{"row": "waiting-change", "line": "A change is waiting.\x1b"},
+					{"row": "no-administrator-key", "line": "No administrator signing key."},
+				},
+				Rows: []map[string]any{
+					{"row": "email", "line": "Sends email", "grant": []any{"email"}},
+					{"row": "approval", "known": false, "line": "Approval unknown.\n"},
+				},
+			},
+		})
+	}
+	var out bytes.Buffer
+	printDecisions(&out, &remote.Administrator{
+		Manifest:  &remote.Manifest{},
+		Decisions: &remote.Decisions{RuntimeObserved: true, Copies: copies},
+	})
+	text := out.String()
+	for _, warning := range []string{"A change is waiting.", "No administrator signing key."} {
+		if strings.Count(text, warning) != 1 || strings.Index(text, warning) > strings.Index(text, "notes  requested") {
+			t.Fatalf("expected one server warning before the copies: %s", text)
+		}
+	}
+	if strings.ContainsRune(text, '\x1b') || strings.Count(text, "Approval unknown.\n      Sends email") != 2 {
+		t.Fatalf("expected a plain approval warning before each grant: %s", text)
+	}
+}
