@@ -69,7 +69,8 @@ func validAttemptState(state string, code *int) bool {
 	case "skipped":
 		return code == nil || *code == 0 || *code == 3
 	case "failed":
-		return code == nil || *code == 1 || *code == 6 || *code == 8 || *code == 75
+		// An update can fail with exit 5 if the previous app cannot restart.
+		return code == nil || *code == 1 || *code == 5 || *code == 6 || *code == 8 || *code == 75
 	case "rolled-back":
 		return code == nil || *code == 1 || *code == 7
 	case "needs-attention":

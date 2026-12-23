@@ -31,6 +31,14 @@ func TestParseAttemptRollback(t *testing.T) {
 	}
 }
 
+func TestParseAttemptFailedRestart(t *testing.T) {
+	raw := `{"schema":1,"updated":"2026-12-22T08:00:00Z","action":"auto","state":"failed","exit_code":5}`
+	attempt, ok := parseAttempt(raw)
+	if !ok || attempt.State != "failed" || attempt.ExitCode == nil || *attempt.ExitCode != 5 {
+		t.Fatalf("failed restart = %+v, %v", attempt, ok)
+	}
+}
+
 func TestParseAttemptHold(t *testing.T) {
 	raw := `{"schema":1,"updated":"2026-12-22T09:25:00.123Z","action":"deploy","state":"committed","exit_code":4,"held_services":["records","records--db"],"held_apps":["records"],"precheck_held":["records"]}`
 	attempt, ok := parseAttempt(raw)
