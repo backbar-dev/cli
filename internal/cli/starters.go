@@ -16,7 +16,7 @@ var starters = []Starter{
 	{"server", "Theatre", theatreURL, "Set up a server to host apps and sites. You can try an app locally first."},
 }
 
-const newServerGuide = `Setting up a new server on a Mac? Start with Theatre’s guide.
+const newServerGuide = `Setting up a new server from macOS or Linux? Start with Theatre’s guide.
 It lists what you need and walks you through each step.
 ` + theatreURL + `/blob/main/SETTING-UP.md`
 
