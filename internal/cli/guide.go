@@ -112,9 +112,10 @@ leave out their values.
 a make handover target, follow that app’s deployment guide.
 
 The server owner signs the server change that selects the image. From the
-released commit, run the following with the real app address.
-backbar deploy wait --require-2xx --url https://rooms.example.com/readyz
-Check for this commit in X-Release and a successful response together.
+released app commit, use a public page the app serves with X-Release.
+For the Gas starter, use the home page at the real app address.
+backbar deploy wait --require-2xx --url https://rooms.example.com/
+Check for this commit and a successful response on that page together.
 Repeat the original task on the deployed app with approved test data.
 
 Update and roll back
@@ -132,7 +133,7 @@ check the changed behaviour.
 If the operator restores the previous image, verify the expected release
 even when your checkout has moved on. Substitute the actual address and
 previous X-Release value in this example.
-backbar deploy wait --url https://rooms.example.com/readyz --release room-v1 --require-2xx
+backbar deploy wait --url https://rooms.example.com/ --release room-v1 --require-2xx
 Check records saved before and after the update. Switching images does
 not undo database writes.` + learn + guideFooter,
 

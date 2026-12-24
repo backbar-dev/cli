@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,7 +45,7 @@ type WaitResult struct {
 	Repo          repo.Info   `json:"repo"`
 	TargetCommit  string      `json:"target_commit"`
 	TargetRelease string      `json:"target_release"`
-	Methods       []string    `json:"methods"` // release_tree and/or x_release
+	Methods       []string    `json:"methods"` // release_tree, x_release, http_2xx
 	Server        *ServerWait `json:"server"`
 	HTTP          *HTTPWait   `json:"http"`
 	Polls         int         `json:"polls"`
@@ -64,7 +65,7 @@ func deployCmd(a *app) *cobra.Command {
 	var o waitOpts
 	w := &cobra.Command{
 		Use:   "wait",
-		Short: "Wait until the intended release is serving, by X-Release where the app sends it, otherwise by the release-tree commit",
+		Short: "Wait for a recorded server deployment, a matching X-Release header or both",
 		Long: "In a server repo, deploy wait checks that the release tree and the last deployment record\n" +
 			"both name the intended commit and that auto-deploy has finished. The target defaults to\n" +
 			"the origin's tip. With --url it also waits for the app to answer with X-Release naming --release.\n" +
@@ -80,7 +81,7 @@ func deployCmd(a *app) *cobra.Command {
 	w.Flags().StringVar(&o.alias, "ssh-alias", "", "the server's admin alias (default: the inventory's host, with -admin in restricted mode)")
 	w.Flags().StringVar(&o.branch, "branch", "main", "the deploy branch")
 	w.Flags().StringVar(&o.commit, "commit", "", "the server repo commit to wait for (default: the origin's tip of --branch)")
-	w.Flags().StringVar(&o.url, "url", "", "an https URL the app answers with X-Release")
+	w.Flags().StringVar(&o.url, "url", "", "a public URL the app answers with X-Release")
 	w.Flags().StringVar(&o.release, "release", "", "the release ID X-Release must name (default in an app repo: HEAD's first 12 characters)")
 	w.Flags().BoolVar(&o.require2xx, "require-2xx", false, "also require a successful HTTP response from --url in the same poll as X-Release")
 	w.Flags().DurationVar(&o.timeout, "timeout", 10*time.Minute, "how long to wait; 0 checks once")
@@ -139,7 +140,7 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 		return res, e
 	}
 	if o.require2xx && o.url == "" {
-		return res, errs.New(errs.Usage, "Pass --url pointing at the app readiness endpoint.", "--require-2xx needs --url")
+		return res, errs.New(errs.Usage, "Pass --url pointing at a page the app serves with X-Release.", "--require-2xx needs --url")
 	}
 	if o.interval <= 0 {
 		o.interval = 15 * time.Second
@@ -205,7 +206,7 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 		}
 	case repo.App:
 		if o.url == "" {
-			return res, errs.New(errs.Usage, "Pass --url with an address the app answers itself, such as its /readyz or a public page.", "an app repo needs --url to see the release")
+			return res, errs.New(errs.Usage, "Pass --url with a public page the app serves with X-Release.", "an app repo needs --url to see the release")
 		}
 		if o.release == "" {
 			_, head, ok := runx.GitHead(ctx, info.Root)
@@ -311,7 +312,7 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 			"%s never answered with X-Release", o.url)
 	}
 	return res, errs.New(errs.DeployTimeout, "Run deploy wait again, or check backbar status for the server's state.",
-		"the intended release was not serving within %s", o.timeout)
+		"the requested deployment checks did not pass within %s", o.timeout)
 }
 
 func finish(res *WaitResult, start time.Time) WaitResult {
@@ -320,16 +321,42 @@ func finish(res *WaitResult, start time.Time) WaitResult {
 }
 
 func printWait(w io.Writer, r WaitResult) {
-	if r.TargetCommit == "" && r.TargetRelease == "" && len(r.Methods) == 0 && len(r.Notes) == 0 {
-		return
+	if r.Polls == 0 && r.TargetCommit != "" {
+		fmt.Fprintf(w, "Target server commit %s\n", shortSHA(r.TargetCommit))
 	}
-	fmt.Fprintf(w, "Waiting for commit %s release %s by %s: serving %v after %d poll(s), %ds\n",
-		shortSHA(r.TargetCommit), r.TargetRelease, strings.Join(r.Methods, " and "), r.Serving, r.Polls, r.WaitedSeconds)
-	if s := r.Server; s != nil {
+	if r.Polls > 0 {
+		var checks []string
+		if r.Server != nil {
+			commit := "server commit " + shortSHA(r.TargetCommit)
+			if r.HTTP == nil {
+				commit += " (HTTP not checked)"
+			}
+			checks = append(checks, commit)
+		}
+		if r.HTTP != nil {
+			checks = append(checks, fmt.Sprintf("X-Release %q", r.TargetRelease))
+			if slices.Contains(r.Methods, "http_2xx") {
+				checks = append(checks, "HTTP 2xx")
+			}
+		}
+		result := "Could not confirm"
+		if r.Serving {
+			result = "Confirmed"
+		}
+		fmt.Fprintf(w, "%s %s (polls %d, elapsed %ds)\n", result, strings.Join(checks, " and "), r.Polls, r.WaitedSeconds)
+	}
+	if s := r.Server; r.Polls > 0 && s != nil {
 		fmt.Fprintf(w, "  server %s: selected %s, auto-deploy %s/%s; last deploy line: %s\n", s.Alias, shortSHA(s.LiveCommit), s.ActiveState, s.Result, s.LastDeployLine)
 	}
 	if h := r.HTTP; h != nil {
-		fmt.Fprintf(w, "  %s: HTTP %d, X-Release %q %s\n", h.URL, h.StatusCode, h.ReleaseHeader, h.Error)
+		switch {
+		case h.Error != "":
+			fmt.Fprintf(w, "  %s: %s\n", h.URL, h.Error)
+		case h.StatusCode == 0:
+			fmt.Fprintf(w, "  %s: HTTP not checked\n", h.URL)
+		default:
+			fmt.Fprintf(w, "  %s: last response HTTP %d, X-Release %q\n", h.URL, h.StatusCode, h.ReleaseHeader)
+		}
 	}
 	for _, n := range r.Notes {
 		fmt.Fprintf(w, "  note: %s\n", n)
