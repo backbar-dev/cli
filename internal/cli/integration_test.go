@@ -120,6 +120,12 @@ func TestDeployWaitServerReachesTarget(t *testing.T) {
 	if get(env, "result", "polls") != float64(3) || get(env, "result", "target_commit") != head {
 		t.Errorf("polls/target wrong: %s", raw)
 	}
+	var out bytes.Buffer
+	code = Main([]string{"deploy", "wait", "--dir", dir, "--timeout", "0"}, &out, &out)
+	if code != 0 || !strings.Contains(out.String(), "Confirmed server commit "+head[:12]) ||
+		!strings.Contains(out.String(), "HTTP not checked") || strings.Contains(out.String(), "serving true") {
+		t.Fatalf("server record only: %d %s", code, out.String())
+	}
 }
 
 func TestDeployWaitSwitchedBeforeRecorded(t *testing.T) {
@@ -165,6 +171,12 @@ func TestDeployWaitHoldWhileHTTPPending(t *testing.T) {
 	if code != 3 || errCode(env) != "DEPLOY_HELD" || get(env, "result", "polls") != float64(2) ||
 		get(env, "result", "server", "serving") != false || get(env, "result", "serving") != false {
 		t.Fatalf("reported the previous poll's server result: %d %s", code, raw)
+	}
+	// The repeated hold stops the next run before the first HTTP request.
+	var out bytes.Buffer
+	code = Main([]string{"deploy", "wait", "--dir", dir, "--url", srv.URL, "--release", "next", "--timeout", "0"}, &out, &out)
+	if code != 3 || !strings.Contains(out.String(), "HTTP not checked") || strings.Contains(out.String(), "HTTP 0") {
+		t.Fatalf("held before HTTP: %d %s", code, out.String())
 	}
 }
 
@@ -494,7 +506,7 @@ func TestConflictingTemplateDeclarations(t *testing.T) {
 				}
 				var out bytes.Buffer
 				if Main(args, &out, &out) != 1 || !strings.Contains(out.String(), message) ||
-					strings.Contains(out.String(), " ()") || strings.Contains(out.String(), "Waiting for commit") ||
+					strings.Contains(out.String(), " ()") || strings.Contains(out.String(), "(polls ") ||
 					strings.Contains(out.String(), "0 failed") {
 					t.Errorf("%s: %s", cmd, out.String())
 				}
@@ -752,13 +764,20 @@ func TestDeployWaitReadiness(t *testing.T) {
 	if code, _, raw := cli(t, args...); code != 0 {
 		t.Fatalf("release only: %s", raw)
 	}
+	var out, errw bytes.Buffer
+	if code := Main(args, &out, &errw); code != 0 || !strings.Contains(out.String(), "Confirmed X-Release") ||
+		!strings.Contains(out.String(), "HTTP 503") || strings.Contains(out.String(), "serving true") {
+		t.Fatalf("release only: %d %s %s", code, out.String(), errw.String())
+	}
+	out.Reset()
+	errw.Reset()
 	args = append(args, "--require-2xx")
 	code, env, raw := cli(t, args...)
 	if code != 4 || errCode(env) != "DEPLOY_TIMEOUT" || get(env, "result", "http", "serving") != false || get(env, "result", "serving") != false || !strings.Contains(raw, "http_2xx") {
 		t.Fatalf("%d %s", code, raw)
 	}
-	var out, errw bytes.Buffer
-	if code := Main(args, &out, &errw); code != 4 || !strings.Contains(out.String(), "HTTP 503") {
+	if code := Main(args, &out, &errw); code != 4 || !strings.Contains(out.String(), "HTTP 503") ||
+		!strings.Contains(out.String(), "HTTP 2xx") {
 		t.Fatalf("%d %s %s", code, out.String(), errw.String())
 	}
 	if code, _, raw := cli(t, "deploy", "wait", "--dir", dir, "--require-2xx"); code != 2 {
@@ -894,7 +913,7 @@ func TestDeployWaitNamedRelease(t *testing.T) {
 		t.Fatal(raw)
 	}
 	var out bytes.Buffer
-	if code := Main(args, &out, &out); code != 4 || !strings.Contains(out.String(), "club-log-update") || !strings.Contains(out.String(), "serving false") {
+	if code := Main(args, &out, &out); code != 4 || !strings.Contains(out.String(), "club-log-update") || !strings.Contains(out.String(), `Could not confirm X-Release "club-log"`) {
 		t.Fatal(out.String())
 	}
 }

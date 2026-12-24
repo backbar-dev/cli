@@ -141,7 +141,7 @@ version and platform.
 | `backbar lint` | Checks the app’s `backbar.yaml` against the draft schema and local references. Runs offline without Git, Go or a Makefile. |
 | `backbar check` | Runs the repository's own checks: an app's `make ci`, a site's `make check`, or a server repo's file, inventory and Caddy route checks. For copies with `backbar.yaml` it also checks the decisions and generated files. |
 | `backbar status` | Shows local state. In a server repo, it also shows the selected release, the last recorded deployment, the result of `auto-deploy.service` and the last conformance check. With passwordless administrator access, it can show the recorded deploy attempt, containers, Backbar requests and grants, and backup-job freshness. For a deploy resumed at boot, see “Knowing a deploy has finished” in `scaffold/docs/16-working-on-a-server.md`. |
-| `backbar deploy wait` | Waits until the intended release is serving. |
+| `backbar deploy wait` | Waits for a recorded server deployment, a matching `X-Release` header or both. |
 | `backbar repo health` | Reports merge times, workflow failures and pull requests needing attention. |
 | `backbar schema commands` | Prints the command catalogue, with every flag, output schema version, error code and exit code. |
 
@@ -396,6 +396,8 @@ configured, backbar stops and says so. It never tries another name.
 `deploy wait` in a server repo waits for the auto-deploy unit to finish
 and for both `/opt/deploy` and the server's `last-deployed` record to name
 the target commit. The link can move while the old app still answers.
+A recorded deployment can still be waiting for DNS or a certificate.
+Without `--url` the CLI does not check HTTP.
 In `status --json`, `live_commit` names the selected release and
 `last_deployed` names the last recorded deployment. If the server account
 cannot read that record, verify the app from its own repo.
@@ -405,11 +407,14 @@ same check. Release names must match exactly. For Git commit IDs, either
 side can be abbreviated. The CLI treats values of 7 to 64 hexadecimal
 characters as commit IDs. `--timeout 0` checks once without waiting.
 
-A matching release can still return HTTP 503. To wait for the app to be ready,
-run `backbar deploy wait --require-2xx --url https://rota.example.com/readyz`.
-This requires a matching release and HTTP 200–299 in the same response.
-The JSON result lists `http_2xx` in `methods` and shows the last HTTP status
-in `http.status_code`. A matching release that stays unavailable exits 4
+A matching release can still return HTTP 503. Choose a public page that the
+app serves with `X-Release`. For the Gas starter, use the home page.
+Run `backbar deploy wait --require-2xx --url https://rota.example.com/`
+to require a matching release and HTTP 200–299 in the same response.
+This checks that page. Use `/readyz` only if the app exposes it at that address.
+In JSON, `result.serving` reports whether the checks in `result.methods` passed.
+With `--require-2xx` these include `http_2xx`. The last HTTP status is in
+`result.http.status_code`. A matching release that stays unavailable exits 4
 (`DEPLOY_TIMEOUT`). Without the flag only the release header matters for HTTP.
 
 `status` reads the tip of a direct GitHub origin over HTTPS or SSH with

@@ -79,7 +79,7 @@ var catalogue = map[Code]Spec{
 	InitTodo:            {InitTodo, ExitPending, false, true, false, "The next setup item is marked todo by the repository."},
 	InitPending:         {InitPending, ExitPending, false, false, true, "Setup has steps that only a person can do."},
 	EmptyRepo:           {EmptyRepo, ExitPending, false, false, true, "The directory is empty; a person chooses the template and creates the repository."},
-	DeployTimeout:       {DeployTimeout, ExitTransient, true, false, false, "The intended release was not serving before the time limit."},
+	DeployTimeout:       {DeployTimeout, ExitTransient, true, false, false, "The requested deployment checks did not pass before the time limit."},
 	DeployFailed:        {DeployFailed, ExitFinding, false, true, true, "The server tried the deploy and it failed; a fix goes out as a new signed commit."},
 	DeployHeld:          {DeployHeld, ExitPending, false, false, true, "The server holds this commit. Only an administrator can release the hold."},
 	CommitNotPushed:     {CommitNotPushed, ExitPending, false, false, true, "The intended commit is not on the deploy branch; a release is pushed and signed by a person."},
