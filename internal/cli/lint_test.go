@@ -27,6 +27,7 @@ func TestLintWithoutToolchain(t *testing.T) {
 		{"missing", "", "backbar.yaml", 1},
 		{"valid", minimal, "draft", 0},
 		{"duplicate", minimal + "title: More\n", "line 7", 1},
+		{"retired migration", minimal + "deploy: {migration: compatible}\n", "Remove deploy.migration from backbar.yaml and delete deploy if it is empty.", 1},
 		{"typo", minimal + "titel: More\n", "titel", 1},
 		{"memory unit", minimal + "resources: {memory: 96}\n", "/resources/memory", 1},
 		{"small ceiling", minimal + "resources: {memory: 15m}\n", "resources.memory must be at least 16m", 1},
