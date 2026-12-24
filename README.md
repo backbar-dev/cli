@@ -19,7 +19,7 @@ If you have an idea for an app, you can start by giving Claude this prompt.
 
 Replace the club example with one decision you make in your own work.
 For a handbook or other site, start with https://github.com/backbar-dev/block.
-To set up a new server from a Mac, follow Theatre’s step-by-step guide at
+To set up a new server from macOS or Linux, follow Theatre’s step-by-step guide at
 https://github.com/backbar-dev/theatre/blob/main/SETTING-UP.md.
 For a running server, open its repository and run `backbar guide server`.
 
