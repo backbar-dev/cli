@@ -119,10 +119,15 @@ Repeat the original task on the deployed app with approved test data.
 
 Update and roll back
 Record the running release and image digest before changing anything.
-Ask the operator to confirm the previous image can read the updated
-database before relying on an image rollback. If compatibility is
-unknown, agree on a recovery plan first. Use the same deployment process
-for the update. Reopen a saved record and check the changed behaviour.
+Ask the operator which commit is running. Before relying on an image
+rollback, check that both versions can read and write the same records.
+If the Gas app includes TestReleaseData, follow “Changing the data an
+app stores” in docs/RECIPES.md to run kitcompat against that commit.
+Hold the release if kitcompat fails.
+
+If compatibility is unknown, agree on a recovery plan first. Use the
+same deployment process for the update. Reopen a saved record and
+check the changed behaviour.
 
 If the operator restores the previous image, verify the expected release
 even when your checkout has moved on. Substitute the actual address and
