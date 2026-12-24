@@ -258,7 +258,7 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 				}
 				if st.Held != "" && st.Held == res.TargetCommit {
 					return finish(&res, start), errs.New(errs.DeployHeld,
-						"Use a reviewed fix in a later commit. An incompatible migration needs an administrator’s decision. An administrator can run 'sudo vps-release unhold' to retry this revision only after fixing the cause outside the repository.",
+						"Use a reviewed fix in a later commit. An administrator can run 'sudo vps-release unhold' to retry this revision only after fixing the cause outside the repository.",
 						"%s is held on the server", shortSHA(st.Held))
 				}
 				// The release link switches before Compose starts the new app.
