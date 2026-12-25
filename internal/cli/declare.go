@@ -56,7 +56,12 @@ func declareCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "declare --image IMAGE",
 		Short: "Prepare a draft backbar.yaml from an image already on this computer",
-		Args:  cobra.NoArgs,
+		Long: "Prepare a draft backbar.yaml from a local image without starting it.\n" +
+			"Check the app's instructions for writable folders. Docker may omit some.\n" +
+			"For a database at /app/data/notes.db, give --sqlite the folder /app/data.\n" +
+			"A draft does not move existing data or change the installed volumes.",
+		Example: "  backbar declare --image notes:1 --sqlite /app/data --temp /tmp",
+		Args:    cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			result := DeclareResult{Draft: true}
 			facts, problem := inspectImage(c.Context(), opt.image)

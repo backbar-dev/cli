@@ -150,24 +150,36 @@ command's flags.
 
 ## Start with an existing image
 
-Use the app author’s declaration if they supply one. For a third-party
-image, use a local Docker context with a Unix socket and an image you
-already have. For example, this mail viewer serves HTTP on port 8025 and needs a
-writable temporary folder.
+Use the app author’s declaration if they supply one. If the app is
+already running, keep its installed volumes and backup settings. A new
+declaration does not move records. Two setups can mount different volumes
+at the same path inside the container.
+
+For a new installation, check the app’s instructions for every folder it
+writes to. Docker may list only some of them. For example, suppose a notes
+app exposes one HTTP port, stores `/app/data/notes.db` and writes temporary
+files under `/tmp`. Give `--sqlite` the folder containing the database.
 
 ```sh
-backbar declare --image mail-viewer:1 --port 8025 --temp /tmp
+backbar declare --image notes:1 --sqlite /app/data --temp /tmp
 ```
 
-The command reads local image metadata. It never pulls or starts the image.
-If the image exposes multiple ports or none, give `--port`. If its check
+Use a local Docker context with a Unix socket and an image you already
+have. The command reads image metadata without pulling or starting the
+image. Give `--port` if it exposes several ports or none. If its check
 calls curl or wget directly, confirm the replacement with `--health-path`.
-Other checks stay in place. Choose `--files`, `--sqlite`,
-`--cache` or `--temp` for each writable folder. Check which records must
-survive a restart before choosing temporary storage.
 
-Review the proposed data class, routes and health check. Save the reviewed
-output as `backbar.yaml` and run `backbar lint`. With `--json`, the draft
+Review the data class, routes, startup command and health check. The
+[Uptime Kuma example](https://github.com/backbar-dev/machine/blob/main/spec/backbar-yaml/v1/examples/valid/kuma.backbar.yaml)
+shows how to override the startup command and health check.
+
+For the notes app, look under `storage` for
+`/app/data` with `kind: data` and `backup: sqlite`. Use `--files` for other
+folders to back up and `--cache` for a cache to keep without a backup.
+Temporary folders start empty.
+
+Save the reviewed draft as `backbar.yaml` and run `backbar lint`. Lint
+checks the file and cannot discover missing folders. With `--json`, the draft
 is in `result.yaml`. The server operator approves access separately.
 
 ## Check an app declaration offline
