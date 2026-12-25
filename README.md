@@ -194,6 +194,12 @@ agree. The server still needs to check its grants and the actual workloads.
 A path alone cannot tell you whether a directory exists or which database
 a service runs.
 
+Suppose `POST /notes` and `POST /notes/**` both require the declared
+`volunteer` role. Typing `who: steward` on the first route can produce
+several errors about an unknown role and conflicting routes. Correct
+the typo to `who: volunteer` and run `backbar lint` again. The route
+errors clear without adding a role.
+
 For automation use `backbar lint --json`. Look for `result.draft` and
 `result.passed`. Exit 0 means the offline checks passed. Exit 1 means the
 file is missing, unreadable or invalid. Fix the reported problem and rerun.

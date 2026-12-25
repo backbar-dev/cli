@@ -81,7 +81,7 @@ func git(ctx context.Context, dir string, args ...string) (string, bool) {
 }
 
 func declarationError(err error) *errs.Error {
-	return errs.New(errs.ChecksFailed, "Check backbar.yaml in the app directory and run backbar lint again.", "%v", err)
+	return errs.New(errs.ChecksFailed, "Start with the first problem in backbar.yaml. One change can fix several errors. Run backbar lint again in the app directory.", "%v", err)
 }
 
 // detect wraps repo.Detect for the commands.
