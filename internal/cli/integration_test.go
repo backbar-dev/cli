@@ -151,9 +151,18 @@ func TestDeployWaitSwitchedBeforeRecorded(t *testing.T) {
 	if code != 4 || errCode(env) != "DEPLOY_TIMEOUT" || get(env, "result", "server", "serving") != false || get(env, "result", "serving") != false {
 		t.Fatalf("link alone reported deployment: %d %s", code, raw)
 	}
+	want := "last recorded deployment " + shortSHA(old)
+	if !strings.Contains(raw, want) {
+		t.Errorf("missing previous deployment: %s", raw)
+	}
+	var out bytes.Buffer
+	if code := Main([]string{"deploy", "wait", "--dir", dir, "--timeout", "0"}, &out, &out); code != 4 ||
+		!strings.Contains(out.String(), "selected "+shortSHA(head)) || !strings.Contains(out.String(), want) {
+		t.Errorf("missing deployment difference: %s", out.String())
+	}
 	fakeSSH(t, switched, done)
 	code, env, raw = cli(t, "deploy", "wait", "--dir", dir, "--interval", "10ms", "--timeout", "5s")
-	if code != 0 || get(env, "result", "polls") != float64(2) || get(env, "result", "serving") != true {
+	if code != 0 || get(env, "result", "polls") != float64(2) || get(env, "result", "serving") != true || strings.Contains(raw, want) {
 		t.Fatalf("did not wait for the new deployment record: %d %s", code, raw)
 	}
 }
@@ -243,6 +252,10 @@ func TestDeployWaitRefusesUnpushedCommit(t *testing.T) {
 	code, env, _ := cli(t, "deploy", "wait", "--dir", dir, "--commit", "HEAD", "--timeout", "0")
 	if errCode(env) != "COMMIT_NOT_PUSHED" || code != 3 {
 		t.Fatalf("got %d %v", code, env["error"])
+	}
+	hint, _ := get(env, "error", "remediation").(string)
+	if !strings.Contains(hint, "local origin ref") {
+		t.Errorf("unconfirmed remote: %s", hint)
 	}
 	// A preflight error can still leave a resolved target to show.
 	var out, diagnostic bytes.Buffer
@@ -775,6 +788,10 @@ func TestDeployWaitReadiness(t *testing.T) {
 	code, env, raw := cli(t, args...)
 	if code != 4 || errCode(env) != "DEPLOY_TIMEOUT" || get(env, "result", "http", "serving") != false || get(env, "result", "serving") != false || !strings.Contains(raw, "http_2xx") {
 		t.Fatalf("%d %s", code, raw)
+	}
+	hint, _ := get(env, "error", "remediation").(string)
+	if !strings.Contains(hint, "server repository") || !strings.Contains(hint, "--url") {
+		t.Errorf("missing app and operator steps: %s", hint)
 	}
 	if code := Main(args, &out, &errw); code != 4 || !strings.Contains(out.String(), "HTTP 503") ||
 		!strings.Contains(out.String(), "HTTP 2xx") {
