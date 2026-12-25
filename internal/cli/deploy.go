@@ -73,6 +73,10 @@ func deployCmd(a *app) *cobra.Command {
 			"--release says otherwise. --timeout 0 checks once without waiting.",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if !c.Flags().Changed("interval") && o.timeout > 0 {
+				// Give a short wait room to see a change after its first poll.
+				o.interval = min(o.interval, o.timeout/4)
+			}
 			res, e := runWait(c.Context(), a.dir, o)
 			emit(a, "deploy wait", res, e, func(w io.Writer) { printWait(w, res) })
 			return done(a)
@@ -84,8 +88,8 @@ func deployCmd(a *app) *cobra.Command {
 	w.Flags().StringVar(&o.url, "url", "", "a public URL the app answers with X-Release")
 	w.Flags().StringVar(&o.release, "release", "", "the release ID X-Release must name (default in an app repo: HEAD's first 12 characters)")
 	w.Flags().BoolVar(&o.require2xx, "require-2xx", false, "also require a successful HTTP response from --url in the same poll as X-Release")
-	w.Flags().DurationVar(&o.timeout, "timeout", 10*time.Minute, "how long to wait; 0 checks once")
-	w.Flags().DurationVar(&o.interval, "interval", 15*time.Second, "how long between checks")
+	w.Flags().DurationVar(&o.timeout, "timeout", 10*time.Minute, "time allowed for polling, including replies (0 checks once)")
+	w.Flags().DurationVar(&o.interval, "interval", 15*time.Second, "pause between checks (by default at most a quarter of the timeout)")
 	d.AddCommand(w)
 	return d
 }
@@ -239,23 +243,32 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	start := time.Now()
-	deadline := start.Add(o.timeout)
-	sawHeader := false
+	pollCtx := ctx
+	if o.timeout > 0 {
+		var cancel context.CancelFunc
+		pollCtx, cancel = context.WithTimeout(ctx, o.timeout)
+		defer cancel()
+	}
+	var sawReply, sawHeader bool
+	var sshErr *errs.Error
 	var recordNote string
-	for {
-		recordNote = ""
+	for pollCtx.Err() == nil {
 		res.Polls++
 		serverOK, httpOK := true, true
 		if res.Server != nil {
 			// A previous poll may have passed the server check while HTTP was pending.
 			res.Server.Serving = false
-			st, r, ok := remote.Probe(ctx, target.Alias)
+			st, r, ok := remote.Probe(pollCtx, target.Alias)
+			if pollCtx.Err() != nil {
+				break
+			}
 			if !ok {
-				if time.Now().After(deadline) {
-					return finish(&res, start), errs.New(errs.SSHUnreachable, "Try again shortly; do not try other aliases or keys.", "no usable answer from %s: %s", target.Alias, firstLine(r.Output))
-				}
+				sshErr = errs.New(errs.SSHUnreachable, "Try again shortly. Do not try other aliases or keys.",
+					"no usable answer from %s: %s", target.Alias, firstLine(r.Output))
 				serverOK = false
 			} else {
+				sshErr = nil
+				recordNote = ""
 				sw := res.Server
 				sw.LiveCommit, sw.ActiveState, sw.Result = st.LiveCommit, st.AutoDeploy.ActiveState, st.AutoDeploy.Result
 				sw.Held, sw.LastDeployLine, sw.LastOutcome = st.Held, st.LastDeployLine, st.LastOutcome
@@ -293,33 +306,38 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 			}
 		}
 		if res.HTTP != nil {
-			h := probeHTTP(ctx, client, o.url, o.release)
+			h := probeHTTP(pollCtx, client, o.url, o.release)
 			if o.require2xx && (h.StatusCode < 200 || h.StatusCode >= 300) {
 				h.Serving = false
 			}
-			if h.ReleaseHeader != "" {
-				sawHeader = true
-			}
+			sawReply = sawReply || h.StatusCode != 0
+			sawHeader = sawHeader || h.ReleaseHeader != ""
 			res.HTTP = &h
 			httpOK = h.Serving
 		}
-		if serverOK && httpOK {
+		if serverOK && httpOK && pollCtx.Err() == nil {
 			res.Serving = true
 			return finish(&res, start), nil
 		}
-		if !time.Now().Add(o.interval).Before(deadline) {
+		if o.timeout <= 0 {
 			break
 		}
 		select {
-		case <-ctx.Done():
-			return finish(&res, start), errs.New(errs.DeployTimeout, "Run deploy wait again.", "interrupted")
+		case <-pollCtx.Done():
 		case <-time.After(o.interval):
 		}
 	}
 	finish(&res, start)
-	if res.HTTP != nil && !sawHeader && (res.Server == nil || res.Server.Serving) {
+	if ctx.Err() != nil {
+		return res, errs.New(errs.DeployTimeout, "Run deploy wait again.", "interrupted")
+	}
+	if sshErr != nil {
+		return res, sshErr
+	}
+	// An interrupted request alone says nothing about the response headers.
+	if res.HTTP != nil && !sawHeader && (sawReply || o.timeout <= 0) && (res.Server == nil || res.Server.Serving) {
 		return res, errs.New(errs.ReleaseUnverifiable,
-			"Point --url at a path the app answers itself (a gateway's sign-in page carries no X-Release), or use a kit release with X-Release.",
+			"Use an existing public page that returns X-Release. If every page needs sign-in, check X-Release in the browser after signing in.",
 			"%s never answered with X-Release", o.url)
 	}
 	if recordNote != "" {

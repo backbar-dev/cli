@@ -410,7 +410,13 @@ In an app repo, it waits until `--url` answers with an `X-Release` header that
 names HEAD, or `--release`. In a server repo, `--url` with `--release` adds the
 same check. Release names must match exactly. For Git commit IDs, either
 side can be abbreviated. The CLI treats values of 7 to 64 hexadecimal
-characters as commit IDs. `--timeout 0` checks once without waiting.
+characters as commit IDs.
+
+The first check runs immediately. By default the CLI pauses 15 seconds
+between checks, or a quarter of the timeout if that is shorter. Set
+`--interval` to choose a different pause. A positive `--timeout` includes
+time spent waiting for the server and the page to answer. It starts after
+the CLI identifies the target. `--timeout 0` runs one check without retrying.
 
 A matching release can still return HTTP 503. Choose a public page that the
 app serves with `X-Release`. For the Gas starter, use the home page.
@@ -421,6 +427,12 @@ In JSON, `result.serving` reports whether the checks in `result.methods` passed.
 With `--require-2xx` these include `http_2xx`. The last HTTP status is in
 `result.http.status_code`. A matching release that stays unavailable exits 4
 (`DEPLOY_TIMEOUT`). Without the flag only the release header matters for HTTP.
+
+The CLI does not follow redirects or use your browser session. If every
+page needs sign-in, keep that access rule. Open the app in your browser
+and sign in. In the Network panel, reload the page and compare the
+successful page response’s `X-Release` with the expected release. A
+redirect to sign-in cannot confirm which version serves the page.
 
 `status` reads the tip of a direct GitHub origin over HTTPS or SSH with
 `git ls-remote` in a separate directory. With `--offline`, an unsupported
