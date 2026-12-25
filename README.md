@@ -151,9 +151,16 @@ command's flags.
 ## Start with an existing image
 
 Use the app author’s declaration if they supply one. If the app is
-already running, keep its installed volumes and backup settings. A new
-declaration does not move records. Two setups can mount different volumes
-at the same path inside the container.
+already running, keep its volumes and backup settings. `backbar declare`
+reads the image. It cannot tell which volume holds the existing records.
+
+Before switching, ask the operator to
+[render the copy](https://github.com/backbar-dev/machine/blob/main/docs/04-server-repo.md#an-app-declared-in-backbaryaml)
+and compare each data mount with `source` and `target` in the generated
+`docker-compose.yml`. A new volume can replace the old one at `/app/data`.
+For files and SQLite, check that `BACKUP_PATHS` in `backup.plan` names
+the data volume with the `deploy_` prefix. If the volume changes, the
+operator must verify the data move and the last save before switching.
 
 For a new installation, check the app’s instructions for every folder it
 writes to. Docker may list only some of them. For example, suppose a notes
