@@ -27,6 +27,7 @@ func TestLintWithoutToolchain(t *testing.T) {
 		{"missing", "", "backbar.yaml", 1},
 		{"valid", minimal, "draft", 0},
 		{"duplicate", minimal + "title: More\n", "line 7", 1},
+		{"deploy strategy belongs to the server", minimal + "deploy: {strategy: recreate}\n", "Remove the deploy block from backbar.yaml. The server owner chooses deploy.strategy in backbar-decisions.yaml.", 1},
 		{"retired migration", minimal + "deploy: {migration: compatible}\n", "Remove deploy.migration from backbar.yaml and delete deploy if it is empty.", 1},
 		{"typo", minimal + "titel: More\n", "titel", 1},
 		{"memory unit", minimal + "resources: {memory: 96}\n", "/resources/memory", 1},

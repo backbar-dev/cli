@@ -278,8 +278,11 @@ terminal while the preview is running.
 
 Context reads the Makefile without running it. It reports only recognised
 targets in a template it knows. An app with a valid `backbar.yaml` can have
-`project_type` set to `app` and `repo.kind` set to `unknown`. In that case,
-read the app’s own guide for its build and test commands.
+`project_type` set to `app` and `repo.kind` set to `unknown`. For example,
+a Python app can have a valid declaration and no recognised Make targets.
+Run [`backbar lint`](#check-an-app-declaration-offline) in the directory
+containing `backbar.yaml`. Use the app’s own guide to build and test it.
+The server operator checks the app against the site’s grants separately.
 
 ## Read the server setup checklist
 
