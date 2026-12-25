@@ -43,7 +43,15 @@ For template work see backbar guide block. For packs see backbar guide label.
 
 Run backbar check before every commit. Block's make check validates
 site.yaml, builds in a temporary directory by default and checks for leaks.
-Use make serve to preview the site and make build to refresh public/.`
+Use make serve to preview the site and make build to refresh public/.
+
+For an ordinary static host, first check site.yaml. The site and every
+section must already have access: public, with cms: false for the site.
+If anything needs sign-in or browser editing, stop. Otherwise stage only
+the contents of public/ from a fresh build. Check a direct link and its
+images before switching hosts. Skip the Backbar handover below.
+See “Moving a public site to a static host” in Block’s current guide.
+https://github.com/backbar-dev/block/blob/main/docs/DEPLOYING.md#moving-a-public-site-to-a-static-host`
 
 const imageHandover = `If CI publishes an image after checks pass on main, check its digest against
 the release commit. Give the platform owner the reviewed backbar.yaml
@@ -112,10 +120,13 @@ the 15 minutes of overlap matters. Restart the preview and reopen
 both records.
 
 Choose a host
-After the checks pass, look for the image step in backbar context. In Gas,
-make image builds the container locally. For another container host, read
-docs/STANDALONE.md and confirm how the host will persist the app database
-across container replacements.
+In Gas, make image builds a local image. For an offline trial, follow
+“Deploying” in your README before moving to a server.
+
+For a separate Linux host with Docker, follow docs/STANDALONE.md. Use the
+deployment files from the repository that published the image and pin it
+by digest. Confirm a saved record survives a container replacement. Skip
+the Backbar handover below.
 
 Hand over to a Backbar operator
 For a first deployment, read docs/DEPLOYING.md. Agree on the web address,
@@ -156,6 +167,7 @@ not undo database writes.` + learn + guideFooter,
 If the site has not been set up yet, preview scripts/init.sh with
 backbar init --plan -- followed by the site options. Omit --plan to run setup.
 
+Hand over to a Backbar operator
 Read docs/DEPLOYING.md with the server owner before publishing.
 Ask whether the server has a site builder and, if you want browser editing,
 an editor service. A fresh Theatre checkout includes neither.
@@ -270,7 +282,7 @@ func guideCmd(a *app) *cobra.Command {
 				text = declaredAppGuide
 			}
 			if declaredSite && res.Topic == "site" {
-				text = siteIntro + "\n\n" + imageHandover + learn + guideFooter
+				text = siteIntro + "\n\nHand over to a Backbar operator\n" + imageHandover + learn + guideFooter
 			}
 			res.Text = text
 			if res.Topic == "empty" {
