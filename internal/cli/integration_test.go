@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/backbar-dev/cli/internal/remote"
 )
@@ -160,8 +161,10 @@ func TestDeployWaitSwitchedBeforeRecorded(t *testing.T) {
 		!strings.Contains(out.String(), "selected "+shortSHA(head)) || !strings.Contains(out.String(), want) {
 		t.Errorf("missing deployment difference: %s", out.String())
 	}
+	// Even a wait shorter than the normal polling interval must see a
+	// deployment that finishes after the first probe.
 	fakeSSH(t, switched, done)
-	code, env, raw = cli(t, "deploy", "wait", "--dir", dir, "--interval", "10ms", "--timeout", "5s")
+	code, env, raw = cli(t, "deploy", "wait", "--dir", dir, "--timeout", "2s")
 	if code != 0 || get(env, "result", "polls") != float64(2) || get(env, "result", "serving") != true || strings.Contains(raw, want) {
 		t.Fatalf("did not wait for the new deployment record: %d %s", code, raw)
 	}
@@ -915,6 +918,22 @@ func TestReleaseMatches(t *testing.T) {
 		if releaseMatches(tc.a, tc.b) != tc.want || releaseMatches(tc.b, tc.a) != tc.want {
 			t.Errorf("matching %q and %q should return %v in either order", tc.a, tc.b, tc.want)
 		}
+	}
+}
+
+func TestDeployWaitLateRelease(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(time.Second):
+			w.Header().Set("X-Release", "club-log")
+		}
+	}))
+	defer srv.Close()
+	code, env, raw := cli(t, "deploy", "wait", "--dir", t.TempDir(), "--url", srv.URL,
+		"--release", "club-log", "--timeout", "100ms")
+	if code != 4 || errCode(env) != "DEPLOY_TIMEOUT" || get(env, "result", "serving") != false {
+		t.Fatal(raw)
 	}
 }
 
