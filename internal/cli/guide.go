@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/backbar-dev/cli/internal/errs"
+	"github.com/backbar-dev/cli/internal/repo"
 )
 
 // GuideResult is the output of backbar guide.
@@ -50,6 +51,17 @@ and the image reference pinned by digest. The platform owner records the
 decisions for each copy in backbar-decisions.yaml. Wait for the supported
 server release before registration or deployment.`
 
+const declaredAppGuide = `Working with an existing app
+This app supplies backbar.yaml. Follow the app's own instructions to run
+it and test a real task with fictional data. Run backbar lint from the
+directory containing backbar.yaml to check the declaration offline.
+
+` + imageHandover + `
+
+Before installation, the operator checks the declaration and site decisions
+together against the server's limits and grants. For the general introduction,
+run backbar guide overview.` + guideFooter
+
 var guides = map[string]string{
 	"engineering": engineeringGuide,
 	"gas":         "Maintaining Gas, the Go app template\n" + gasGuide + maintain,
@@ -87,12 +99,14 @@ and preview the answers after -- before running setup without --plan.
 
 Try the business rule locally
 Use backbar context --json to find the local commands in result.local_commands.
-In Gas, run make doctor, then start the preview with make run. If the only
-failures are the Docker checks, you can still preview the app. You need
-Docker to build the image.
+In Gas, start the preview with make run and open http://127.0.0.1:8080/.
+Run make test in a second terminal. If make doctor reports only that
+Docker is missing or stopped, both commands still work. You need Docker
+to build the image and run make ci in full.
 
 Try a real task with fictional data. Save a record, reopen it and check
-what each role sees. For room hire, try a group leaving at 11 am and a
+what each role sees. The README explains how to switch roles in the
+local preview. For room hire, try a group leaving at 11 am and a
 second group starting at 11.30 am with 45 minutes of setup. Ask whether
 the 15 minutes of overlap matters. Restart the preview and reopen
 both records.
@@ -252,6 +266,9 @@ func guideCmd(a *app) *cobra.Command {
 				res.Topic = args[0]
 			}
 			text, ok := guides[res.Topic]
+			if len(args) == 0 && res.Topic == "overview" && info.Kind == repo.Unknown && res.ProjectType == "app" {
+				text = declaredAppGuide
+			}
 			if declaredSite && res.Topic == "site" {
 				text = siteIntro + "\n\n" + imageHandover + learn + guideFooter
 			}
