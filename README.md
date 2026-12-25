@@ -219,7 +219,9 @@ evaluate removing a check. All topics ship in the binary and work offline.
 
 The default guide recognises known GitHub origins from local Git configuration.
 Other checkouts use the guide for their template. An app with a valid
-`backbar.yaml` and no recognised template gets `overview`. On a fork, or
+`backbar.yaml` and no recognised template gets `overview` with instructions
+for checking the declaration and handing the image to the operator.
+Run `backbar guide overview` for the general introduction. On a fork or
 when working in another role, name the topic explicitly. In Monitor use
 `backbar guide app` for normal app checks. In JSON, `topic` selects the
 reading material and `project_type` still describes the checkout. Guide

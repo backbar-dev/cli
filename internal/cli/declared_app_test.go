@@ -34,13 +34,23 @@ func TestDeclaredAppWithoutGas(t *testing.T) {
 			t.Fatal(raw)
 		}
 	}
-	for _, topic := range []string{"overview", "security"} {
+	for _, topic := range []string{"", "overview", "security"} {
 		args := []string{"guide", "--dir", dir}
-		if topic != "overview" {
+		if topic != "" {
 			args = append(args, topic)
 		}
 		code, env, raw = cli(t, args...)
-		if code != 0 || get(env, "result", "project_type") != "app" || get(env, "result", "topic") != topic {
+		text, _ := get(env, "result", "text").(string)
+		want := topic
+		if topic == "" {
+			want = "overview"
+			if !strings.Contains(text, "backbar lint") || !strings.Contains(text, "image reference pinned by digest") {
+				t.Fatal(raw)
+			}
+		} else if text != guides[topic] {
+			t.Fatal(raw)
+		}
+		if code != 0 || get(env, "result", "project_type") != "app" || get(env, "result", "topic") != want {
 			t.Fatal(raw)
 		}
 	}
