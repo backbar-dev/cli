@@ -316,6 +316,9 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 			httpOK = h.Serving
 		}
 		if serverOK && httpOK && pollCtx.Err() == nil {
+			if res.Server != nil && res.HTTP == nil {
+				res.Notes = append(res.Notes, "An app can stay on its previous version. Run backbar status to check for held apps. Verify X-Release where available.")
+			}
 			res.Serving = true
 			return finish(&res, start), nil
 		}

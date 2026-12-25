@@ -118,13 +118,17 @@ func TestDeployWaitServerReachesTarget(t *testing.T) {
 	if !strings.Contains(raw, "local origin ref") {
 		t.Errorf("missing cached ref evidence: %s", raw)
 	}
+	if !strings.Contains(raw, "held apps") || !strings.Contains(raw, "X-Release") {
+		t.Errorf("server confirmation needs the separate app check: %s", raw)
+	}
 	if get(env, "result", "polls") != float64(3) || get(env, "result", "target_commit") != head {
 		t.Errorf("polls/target wrong: %s", raw)
 	}
 	var out bytes.Buffer
 	code = Main([]string{"deploy", "wait", "--dir", dir, "--timeout", "0"}, &out, &out)
 	if code != 0 || !strings.Contains(out.String(), "Confirmed server commit "+head[:12]) ||
-		!strings.Contains(out.String(), "HTTP not checked") || strings.Contains(out.String(), "serving true") {
+		!strings.Contains(out.String(), "HTTP not checked") || !strings.Contains(out.String(), "held apps") ||
+		strings.Contains(out.String(), "serving true") {
 		t.Fatalf("server record only: %d %s", code, out.String())
 	}
 }

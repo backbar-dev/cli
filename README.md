@@ -414,6 +414,11 @@ configured, backbar stops and says so. It never tries another name.
 and for both `/opt/deploy` and the server's `last-deployed` record to name
 the target commit. The link can move while the old app still answers.
 A recorded deployment can still be waiting for DNS or a certificate.
+A pre-deploy check can also leave one app on its previous image. Run
+`backbar status` and match the reported update to your commit. Check for
+held apps and services. If the latest entry is a plan or a different
+update, ask the operator for the matching deployment record.
+
 Without `--url` the CLI does not check HTTP.
 In `status --json`, `live_commit` names the selected release and
 `last_deployed` names the last recorded deployment. If the server account
