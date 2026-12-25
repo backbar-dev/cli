@@ -182,17 +182,32 @@ In the server repository, read CLAUDE.md first, then
 scaffold/docs/16-working-on-a-server.md. Run backbar guide security
 for the rules on access and signing.
 
-Already running a server? Run backbar doctor first. It checks this machine's tools and signing settings,
-and it checks that the server answers through its admin alias. backbar status
-compares the selected release with the origin's tip and shows the result of
-auto-deploy.service and the last conformance check. For a deploy resumed
-at boot, see “Knowing a deploy has finished” in scaffold/docs/16.
-
+If setup is unfinished
 Preview the selected setup.sh with backbar init --plan. Run backbar init
 for its checklist. For structured steps on a scaffold supporting
 JSON, use backbar init --checklist --json. Read result.checklist.next and
 the matching step. Leave steps marked blocked-on-human to the owner.
 
+Check a running server
+Run backbar doctor to check local tools, signing settings and the server’s
+admin alias. Run backbar status to compare the selected release, the last
+recorded deployment and the branch tip. Check auto-deploy.service and the
+last conformance check. For a resumed deploy, see “Knowing a deploy has
+finished” in scaffold/docs/16.
+
+Follow an update
+Run backbar deploy wait in the server repository. Check the commit it names.
+A server update can leave an app on its previous version. Run backbar status
+and look for held apps or services on that attempt. If the latest entry is a plan
+or names a different commit, ask the operator for the matching record.
+
+For a public page that returns X-Release, check the app revision separately.
+Replace this example URL and release with the ones you expect.
+backbar deploy wait --url https://rooms.example.org/ --release room-v2 --require-2xx
+If the page needs sign-in, open it in your browser. After signing in,
+compare X-Release on the successful page response in the Network panel.
+
+Prepare a change
 Use backbar check as you work. It checks server files, inventory and
 Caddy routes. For copies with backbar.yaml it also checks decisions and
 generated files.
@@ -205,8 +220,7 @@ python3 scripts/server-push check
 
 The command stages every change and records the tree’s hash when the
 checks pass.
-The owner signs and pushes. Then use backbar deploy wait to follow the
-release.` + learn + guideFooter,
+The owner signs and pushes. Follow the update as described above.` + learn + guideFooter,
 
 	"empty": startingGuide() + guideFooter,
 
