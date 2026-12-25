@@ -431,7 +431,13 @@ index, `.git/info/exclude` and executable bit settings. It skips custom
 submodule pointers. Check for changes inside a submodule from that
 repository. The command stops if it cannot identify a Git working tree
 or count its changes.
-`deploy wait` reports when it uses a cached local origin ref. The signature
+When `deploy wait` uses a cached local origin ref, confirmation applies only
+to the displayed commit. Refresh the ref to check a newer push. If the
+selected release and last recorded deployment differ at timeout, the CLI
+shows both. Run `backbar status` in the server repository for the deployment
+record. In an app checkout, `status` only checks the checkout and its origin.
+
+The signature
 field reports `N` for an unsigned commit and `E` for a signature the CLI has not verified.
 The server checks release signatures.
 

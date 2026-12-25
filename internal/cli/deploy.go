@@ -164,7 +164,7 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 		}
 		res.TargetCommit = l.OriginTip
 		if l.OriginTipSource == "local-ref" {
-			res.Notes = append(res.Notes, "Using the local origin ref. The remote tip could not be confirmed.")
+			res.Notes = append(res.Notes, "Checking only the local origin ref. The remote tip is unconfirmed.")
 		}
 		if o.commit != "" {
 			full, ok := git(ctx, info.Root, "rev-parse", "-q", "--verify", "--end-of-options", o.commit+"^{commit}")
@@ -176,12 +176,17 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 				return res, errs.New(errs.OriginUnreadable, "Check the network and the origin remote, then try again.", "the origin's %s could not be read", o.branch)
 			}
 			if _, ok := git(ctx, info.Root, "merge-base", "--is-ancestor", full, l.OriginTip); !ok {
+				if l.OriginTipSource == "local-ref" {
+					return res, errs.New(errs.CommitNotPushed,
+						"Refresh the local origin ref and check the commit again. The remote tip is unconfirmed.",
+						"%s is missing from the cached origin/%s history", shortSHA(full), o.branch)
+				}
 				return res, errs.New(errs.CommitNotPushed,
 					"The owner signs and pushes the release; backbar never pushes or signs.",
 					"%s is not on origin/%s", shortSHA(full), o.branch)
 			}
 			if full != l.OriginTip {
-				res.Notes = append(res.Notes, "The origin's tip is ahead of --commit; the server deploys the tip, which includes it.")
+				res.Notes = append(res.Notes, "Checking the branch tip that includes --commit.")
 				res.TargetCommit = l.OriginTip
 			}
 		} else if res.TargetCommit == "" {
@@ -189,7 +194,7 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 		}
 		if l.Head != "" && l.Head != l.OriginTip {
 			if _, ok := git(ctx, info.Root, "merge-base", "--is-ancestor", l.Head, l.OriginTip); !ok {
-				res.Notes = append(res.Notes, "Local HEAD is not on the origin yet, so it is not what the server will deploy.")
+				res.Notes = append(res.Notes, "The target history does not include local HEAD. Check the target commit before relying on this result.")
 			}
 		}
 		t, te := resolveTarget(ctx, info.Root, o.alias)
@@ -236,7 +241,9 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 	start := time.Now()
 	deadline := start.Add(o.timeout)
 	sawHeader := false
+	var recordNote string
 	for {
+		recordNote = ""
 		res.Polls++
 		serverOK, httpOK := true, true
 		if res.Server != nil {
@@ -268,6 +275,10 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 					return finish(&res, start), errs.New(errs.ReleaseUnverifiable,
 						"Check the deployment with the server administrator or verify the app from its repo with --url and --release.",
 						"the last deployment record is unavailable through %s", target.Alias)
+				}
+				if st.LiveCommit != st.LastDeployed {
+					recordNote = fmt.Sprintf("Selected release %s, last recorded deployment %s.",
+						statusValue(shortSHA(st.LiveCommit)), statusValue(shortSHA(st.LastDeployed)))
 				}
 				sw.Serving = st.LiveCommit == res.TargetCommit && st.LastDeployed == res.TargetCommit &&
 					st.AutoDeploy.ActiveState != "" && st.AutoDeploy.ActiveState != "activating"
@@ -311,7 +322,14 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 			"Point --url at a path the app answers itself (a gateway's sign-in page carries no X-Release), or use a kit release with X-Release.",
 			"%s never answered with X-Release", o.url)
 	}
-	return res, errs.New(errs.DeployTimeout, "Run deploy wait again, or check backbar status for the server's state.",
+	if recordNote != "" {
+		res.Notes = append(res.Notes, recordNote)
+	}
+	hint := "Run backbar status in the server repository to check the last deployment."
+	if res.Server == nil {
+		hint = "Check --url and the expected release. Ask the operator to run backbar status in the server repository."
+	}
+	return res, errs.New(errs.DeployTimeout, hint,
 		"the requested deployment checks did not pass within %s", o.timeout)
 }
 
