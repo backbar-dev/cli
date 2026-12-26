@@ -34,6 +34,15 @@ func TestDeclaredAppWithoutGas(t *testing.T) {
 			t.Fatal(raw)
 		}
 	}
+	var human bytes.Buffer
+	if Main([]string{"context", "--dir", dir}, &human, &human) != 0 {
+		t.Fatal(human.String())
+	}
+	for _, text := range []string{raw, human.String()} {
+		if !strings.Contains(text, "build") || !strings.Contains(text, "digest") || !strings.Contains(text, "backbar.yaml") {
+			t.Errorf("missing image handover for an existing app: %s", text)
+		}
+	}
 	for _, topic := range []string{"", "overview", "security"} {
 		args := []string{"guide", "--dir", dir}
 		if topic != "" {

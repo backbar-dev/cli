@@ -159,8 +159,13 @@ func readContext(ctx context.Context, dir, aliasFlag string) (ContextResult, err
 		capab("approve_capabilities", res.SigningKey, "an approval is the owner's signature on the server repo commit; this needs a signing key in git's settings, and the key must be the owner's")
 		capab("modify_infrastructure", res.SigningKey && alias, "host changes go through signed commits and, for a play, the admin alias; this needs both")
 	default:
-		capab("publish_image", false, "nothing to publish yet")
-		capab("request_deployment", false, "nothing to deploy yet")
+		if res.ProjectType == string(repo.App) {
+			capab("publish_image", false, "check the app's build instructions to see how it publishes images")
+			capab("request_deployment", false, "give the operator the reviewed backbar.yaml and the published image reference pinned by digest")
+		} else {
+			capab("publish_image", false, "nothing to publish yet")
+			capab("request_deployment", false, "nothing to deploy yet")
+		}
 		capab("approve_capabilities", false, "no server repo here")
 		capab("modify_infrastructure", false, "no server repo here")
 	}
