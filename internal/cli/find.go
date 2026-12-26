@@ -16,20 +16,35 @@ import (
 
 // RegisterHit keeps the common evidence fields for capabilities and pages.
 type RegisterHit struct {
-	ID     string  `json:"id"`
-	Kind   string  `json:"kind"`
-	Title  string  `json:"title"`
-	Text   string  `json:"text"`
-	Source string  `json:"source"`
-	Score  float64 `json:"score"`
-	Status struct {
-		Implementation string `json:"implementation"`
-		Verification   string `json:"verification"`
-		Decision       string `json:"decision"`
-		Deployed       string `json:"deployed"`
-		Page           string `json:"status"`
-		Date           string `json:"date"`
-	} `json:"status"`
+	ID     string         `json:"id"`
+	Kind   string         `json:"kind"`
+	Title  string         `json:"title"`
+	Text   string         `json:"text"`
+	Source string         `json:"source"`
+	Score  float64        `json:"score"`
+	Status registerStatus `json:"status"`
+}
+
+type registerStatus struct {
+	Implementation string `json:"implementation"`
+	Verification   string `json:"verification"`
+	Decision       string `json:"decision"`
+	Deployed       string `json:"deployed"`
+	FirstRelease   string `json:"first_release"`
+	LatestChange   string `json:"latest_change"`
+	Page           string `json:"status"`
+	Date           string `json:"date"`
+}
+
+// kitregister uses Go field names for capabilities. Case folding covers
+// Implementation and its peers, but not underscores in our two release fields.
+func (s *registerStatus) UnmarshalJSON(data []byte) error {
+	type plain registerStatus
+	return json.Unmarshal(data, &struct {
+		*plain
+		FirstRelease *string
+		LatestChange *string
+	}{(*plain)(s), &s.FirstRelease, &s.LatestChange})
 }
 
 type FindResult struct {
@@ -51,6 +66,12 @@ func findCmd(a *app) *cobra.Command {
 					fmt.Fprintf(w, "%s  %s (%s)\n  %s\n  %s\n", m.ID, m.Title, m.Kind, m.Text, m.Source)
 					if m.Status.Implementation != "" {
 						fmt.Fprintf(w, "  Implementation: %s. Verification: %s. Deployed: %s.\n", m.Status.Implementation, m.Status.Verification, m.Status.Deployed)
+					}
+					if m.Status.FirstRelease != "" {
+						fmt.Fprintf(w, "  First release %s\n", m.Status.FirstRelease)
+					}
+					if m.Status.LatestChange != "" {
+						fmt.Fprintf(w, "  Latest change %s\n", m.Status.LatestChange)
 					}
 				}
 				if res.Note != "" {

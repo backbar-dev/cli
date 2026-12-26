@@ -91,7 +91,15 @@
       "type": "string"
     },
     {
+      "path": "result.matches[].status.first_release",
+      "type": "string"
+    },
+    {
       "path": "result.matches[].status.implementation",
+      "type": "string"
+    },
+    {
+      "path": "result.matches[].status.latest_change",
       "type": "string"
     },
     {
