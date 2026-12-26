@@ -286,6 +286,12 @@ and put the Go binary directory on PATH. The search itself works offline.
 backbar find --dir /path/to/label --limit 3 --json dashboard
 ```
 
+For a capability, `status.first_release` gives the first release that
+included it. `status.latest_change` gives the first release that included
+its latest change. Both come from local Git history. A shallow checkout
+can show `unknown`. A template without a matching tag can show `unreleased`
+even when you can use its code. Check `status.deployed` separately.
+
 Read `result.matches` in relevance order. An empty list is a successful
 search (exit 0). Check the code too. Exit 2 means missing search words,
 an invalid limit or a checkout without `capabilities.yaml`. Exit 5 means
