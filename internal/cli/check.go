@@ -29,7 +29,7 @@ type CheckResult struct {
 func checkCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:   "check",
-		Short: "Run the repository's own checks, including server files, inventory, routes and declared copies",
+		Short: "Run checks for a Gas app, Block site or Backbar server repository",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			res, e := runCheck(c.Context(), a.dir)

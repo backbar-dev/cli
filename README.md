@@ -139,7 +139,7 @@ version and platform.
 | `backbar init` | Works out the kind of repository and hands over to its own setup script. |
 | `backbar declare --image IMAGE` | Prints a draft `backbar.yaml` for a third-party image already on this computer. |
 | `backbar lint` | Checks the app’s `backbar.yaml` against the draft schema and local references. Runs offline without Git, Go or a Makefile. |
-| `backbar check` | Runs the repository's own checks: an app's `make ci`, a site's `make check`, or a server repo's file, inventory and Caddy route checks. For copies with `backbar.yaml` it also checks the decisions and generated files. |
+| `backbar check` | Runs the checks in a Gas app or Block site. In a server repository it checks files, inventory, Caddy routes and declared copies. For another app, use `backbar lint` for its declaration and follow the author's test instructions. |
 | `backbar status` | Shows local state. In a server repo, it also shows the selected release, the last recorded deployment, the result of `auto-deploy.service` and the last conformance check. With passwordless administrator access, it can show the recorded deploy attempt, containers, Backbar requests and grants, and backup-job freshness. For a deploy resumed at boot, see “Knowing a deploy has finished” in `scaffold/docs/16-working-on-a-server.md`. |
 | `backbar deploy wait` | Waits for a recorded server deployment, a matching `X-Release` header or both. |
 | `backbar repo health` | Reports merge times, workflow failures and pull requests needing attention. |
@@ -150,9 +150,12 @@ command's flags.
 
 ## Start with an existing image
 
-Use the app author’s declaration if they supply one. If the app is
-already running, keep its volumes and backup settings. `backbar declare`
-reads the image. It cannot tell which volume holds the existing records.
+Use the app author’s `backbar.yaml` if they supply one. Otherwise, start
+with `backbar declare --help`. You can do this in an empty directory.
+
+If the app is already running, keep its volumes and backup settings.
+`backbar declare` reads the image metadata. It cannot tell which volume
+holds the existing records.
 
 Before switching, ask the operator to
 [render the copy](https://github.com/backbar-dev/machine/blob/main/docs/04-server-repo.md#an-app-declared-in-backbaryaml)

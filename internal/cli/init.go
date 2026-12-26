@@ -136,7 +136,7 @@ func runInit(ctx context.Context, dir string, passthrough []string, plan, checkl
 		res.Action = "needs_person"
 		res.Starters = starters
 		res.Next = startingSteps()
-		return res, errs.New(errs.EmptyRepo, "The owner chooses the template and creates the repository.", "this folder is empty")
+		return res, errs.New(errs.EmptyRepo, "For a new project, the owner chooses the template and creates the repository. For an existing image, see backbar guide empty.", "this folder is empty")
 
 	case repo.App, repo.Static:
 		if info.Initialised {
