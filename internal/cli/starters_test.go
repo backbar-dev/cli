@@ -33,7 +33,7 @@ func TestStarterChoices(t *testing.T) {
 				t.Fatal(raw, out.String())
 			}
 		}
-		for _, want := range []string{"fictional", "reopen", "--recurse-submodules", "backbar init --plan"} {
+		for _, want := range []string{"fictional", "reopen", "--recurse-submodules", "backbar init --plan", "backbar declare", "backbar lint"} {
 			if !strings.Contains(out.String(), want) {
 				t.Fatal(out.String())
 			}

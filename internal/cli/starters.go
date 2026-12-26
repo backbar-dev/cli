@@ -20,7 +20,14 @@ const newServerGuide = `Setting up a new server from macOS or Linux? Start with 
 It lists what you need and walks you through each step.
 ` + theatreURL + `/blob/main/SETTING-UP.md`
 
-const firstTask = `For an app, try this prompt with Claude or another coding assistant.
+const existingImage = `If you already have a container image, look for the author's backbar.yaml.
+If the author supplies no file, run backbar declare --help for a local
+image. Check which folders the app writes to and save the reviewed draft
+as backbar.yaml. Run backbar lint in the folder containing the file.
+If the app is running, ask the operator to check the existing data
+volumes and backup settings before switching.`
+
+const firstTask = `For a new Gas app, try this prompt with Claude or another coding assistant.
 
 "Read the README and AGENTS.md at ` + gasURL + `.
 Our club hires out a room. Ask me how we handle overlapping bookings.
@@ -33,9 +40,10 @@ func startingSteps() []string {
 		steps = append(steps, s.Name+" — "+s.Purpose+"\n"+s.URL)
 	}
 	return append(steps,
+		existingImage,
 		firstTask,
 		newServerGuide,
-		"For an app or site, open the template on GitHub and select Use this template, then Create a new repository.",
+		"For a new app or site, open the template on GitHub and select Use this template, then Create a new repository.",
 		"Clone your own repository into a fresh folder. If cloning Theatre yourself, include --recurse-submodules.",
 		"In your app or site folder, run backbar guide and preview setup with backbar init --plan.")
 }

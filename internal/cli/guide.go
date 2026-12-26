@@ -21,7 +21,7 @@ type GuideResult struct {
 	Text        string    `json:"text"`
 }
 
-const otherAppHint = "For other apps, check backbar.yaml with backbar lint. Follow the app's own guide for setup and tests."
+const otherAppHint = "For other apps, follow the author's guide and check backbar.yaml with backbar lint. For a local image without that file, run backbar declare --help."
 
 const guideFooter = `
 
@@ -87,8 +87,10 @@ wraps the scripts each repository already carries, so those scripts remain the
 source of truth, and it gives them one stable interface for coding agents.
 Run backbar guide inside a repository for the guidance that applies to it, or
 choose a topic. Use app for a Gas app, site for a Block site or server for
-a server repository. For other apps, check backbar.yaml with backbar lint.
-Follow the app's own guide for setup and tests.
+a server repository. For other apps, follow the author's guide for setup
+and tests.
+
+` + existingImage + `
 
 Use gas, block, label, circuit, machine, interlock, induction, monitor or
 examples for maintenance. Use engineering for the shared workflow, security
