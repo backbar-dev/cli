@@ -249,7 +249,7 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 		pollCtx, cancel = context.WithTimeout(ctx, o.timeout)
 		defer cancel()
 	}
-	var sawReply, sawHeader bool
+	var sawPage, sawHeader bool
 	var sshErr *errs.Error
 	var recordNote string
 	for pollCtx.Err() == nil {
@@ -310,7 +310,10 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 			if o.require2xx && (h.StatusCode < 200 || h.StatusCode >= 300) {
 				h.Serving = false
 			}
-			sawReply = sawReply || h.StatusCode != 0
+			// An outage or rate limit tells us nothing about the app's headers.
+			if code := h.StatusCode; code >= 200 && code < 500 && code != http.StatusRequestTimeout && code != http.StatusTooManyRequests {
+				sawPage = true
+			}
 			sawHeader = sawHeader || h.ReleaseHeader != ""
 			res.HTTP = &h
 			httpOK = h.Serving
@@ -337,8 +340,12 @@ func runWait(ctx context.Context, dir string, o waitOpts) (WaitResult, *errs.Err
 	if sshErr != nil {
 		return res, sshErr
 	}
-	// An interrupted request alone says nothing about the response headers.
-	if res.HTTP != nil && !sawHeader && (sawReply || o.timeout <= 0) && (res.Server == nil || res.Server.Serving) {
+	if res.HTTP != nil && !sawHeader && (res.Server == nil || res.Server.Serving) {
+		if !sawPage {
+			return res, errs.New(errs.DeployTimeout,
+				"Try the same check again shortly. If it still fails, check the app address and run backbar status in the server repository.",
+				"could not reach a page to check X-Release")
+		}
 		return res, errs.New(errs.ReleaseUnverifiable,
 			"Use an existing public page that returns X-Release. If every page needs sign-in, check X-Release in the browser after signing in.",
 			"%s never answered with X-Release", o.url)
