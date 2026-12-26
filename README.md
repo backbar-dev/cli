@@ -315,7 +315,14 @@ targets in a template it knows. An app with a valid `backbar.yaml` can have
 a Python app can have a valid declaration and no recognised Make targets.
 Run [`backbar lint`](#check-an-app-declaration-offline) in the directory
 containing `backbar.yaml`. Use the app’s own guide to build and test it.
-The server operator checks the app against the site’s grants separately.
+
+For this Python app, `publish_image` and `request_deployment` stay false.
+The declaration alone cannot tell the CLI how the app is published.
+Once the approved build is in the registry, check that it came from the
+reviewed source commit. Give the operator `backbar.yaml` from that commit
+and the full registry reference ending in `@sha256:…`. A local image ID
+cannot identify the published build. The operator then
+[checks the server’s decisions](https://github.com/backbar-dev/machine/blob/main/docs/04-server-repo.md#an-app-declared-in-backbaryaml).
 
 ## Read the server setup checklist
 
