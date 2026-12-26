@@ -474,6 +474,11 @@ With `--require-2xx` these include `http_2xx`. The last HTTP status is in
 `result.http.status_code`. A matching release that stays unavailable exits 4
 (`DEPLOY_TIMEOUT`). Without the flag only the release header matters for HTTP.
 
+If the only replies are HTTP 408, 429 or 5xx without `X-Release`, the
+check exits 4. The same applies if the page never answers. Wait a moment
+and repeat the check. If the problem continues, run `backbar status` in the
+server repository and check for held apps.
+
 The CLI does not follow redirects or use your browser session. If every
 page needs sign-in, keep that access rule. Open the app in your browser
 and sign in. In the Network panel, reload the page and compare the

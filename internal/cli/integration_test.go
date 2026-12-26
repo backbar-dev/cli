@@ -315,6 +315,25 @@ func TestDeployWaitUnbornBranchWithHeadTag(t *testing.T) {
 	}
 }
 
+func TestDeployWaitDuringReplacement(t *testing.T) {
+	dir := t.TempDir()
+	for _, status := range []int{0, 408, 429, 502, 503, 504} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if status == 0 {
+				panic(http.ErrAbortHandler)
+			}
+			w.WriteHeader(status)
+		}))
+		code, env, raw := cli(t, "deploy", "wait", "--dir", dir, "--url", srv.URL,
+			"--release", "ferry-log", "--require-2xx", "--timeout", "0")
+		srv.Close()
+		if code != 4 || errCode(env) != "DEPLOY_TIMEOUT" || get(env, "error", "retryable") != true ||
+			get(env, "result", "http", "status_code") != float64(status) || get(env, "result", "serving") != false {
+			t.Errorf("HTTP %d: %s", status, raw)
+		}
+	}
+}
+
 func TestDeployWaitAppWithoutHeaderIsUnverifiable(t *testing.T) {
 	dir := appFixture(t, true, "ci:\n\ttrue\n")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("sign in")) }))
